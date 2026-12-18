@@ -38,7 +38,7 @@ func TestLegacyLinksBelongToDiscord(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Simulate a database before migration 003, then rerun the migrations.
-	if _, err = s.db.ExecContext(ctx, `DROP TABLE notification_provider; DELETE FROM schema_version WHERE version=3`); err != nil {
+	if _, err = s.db.ExecContext(ctx, `DROP TABLE notification_provider; DELETE FROM schema_version WHERE version >= 3`); err != nil {
 		t.Fatal(err)
 	}
 	if err = s.migrate(ctx); err != nil {

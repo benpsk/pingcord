@@ -87,7 +87,7 @@ func TestTelegramServeDeliversGitHubNotifications(t *testing.T) {
 			t.Fatalf("%s: status %d: %s; logs %s", path, resp.StatusCode, b, logs.String())
 		}
 	}
-	for i, command := range []string{"/admin link 456 alice", "/admin watch 456 all api", "/admin link 789 carol", "/admin watch 789 new-prs api"} {
+	for i, command := range []string{"/admin link 456 alice", "/admin watch 456 api", "/admin link 789 carol", "/admin watch 789 *"} {
 		body := []byte(fmt.Sprintf(`{"update_id":%d,"message":{"text":%q,"from":{"id":123},"chat":{"id":123,"type":"private"}}}`, i+1, command))
 		post("/telegram/webhook", body, map[string]string{"X-Telegram-Bot-Api-Secret-Token": telegramSecret}, 200)
 	}

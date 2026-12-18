@@ -58,8 +58,8 @@ Discord /admin ──── POST /discord/interactions ─▶ Caddy (HTTPS) ─�
 pingcord can deliver to Telegram instead of Discord. Set
 `NOTIFICATION_PROVIDER=telegram`; the default remains `discord`. One running
 instance delivers to one platform. Telegram sends each selected person a private
-message and keeps the same GitHub recipient selection, team expansion, watcher
-levels, ignores, and bot/self filters.
+message and keeps the same GitHub recipient selection, team expansion, watchers,
+ignores, and bot/self filters.
 No GitHub Actions workflow is needed to send notifications.
 
 ### Set up the bot
@@ -117,17 +117,16 @@ No GitHub Actions workflow is needed to send notifications.
    /admin link 234567890 alice-dev
    /admin unlinked
    /admin list
-   /admin watch 234567890 new-prs *
-   /admin watch 234567890 all api
+   /admin watch 234567890 *
+   /admin watch 234567890 api
    /admin unwatch 234567890 api
    /admin ignore alice-dev
    /admin unignore alice-dev
    /admin unlink 234567890
    ```
 
-   `/admin link` takes a Telegram user ID followed by a GitHub login. Watch levels
-   are `new-prs`, `prs`, and `all`; a repository is required (`*` means the whole
-   org). `/start` and `/help` show command syntax; `/whoami` shows user and chat
+   `/admin link` takes a Telegram user ID followed by a GitHub login. A watch is
+   all activity in one repository, or `*` for the whole org. `/start` and `/help` show command syntax; `/whoami` shows user and chat
    IDs. Only `ADMIN_TELEGRAM_IDS` can run admin commands. Group admin commands
    are ignored to keep account management private.
 
@@ -265,29 +264,33 @@ change is posted to the channel as an audit line that doesn't ping anyone.
 | `/admin unlinked` | Org members without a link |
 | `/admin ignore github` | Never ping this GitHub user |
 | `/admin unignore github` | Undo `ignore` |
-| `/admin watch user level repo` | Make someone a **watcher** (see below) |
+| `/admin watch user repo` | Ping someone for all activity in a repo (`*` = the whole org) (see below) |
 | `/admin unwatch user repo` | Stop a watch (`*` = the org-wide one) |
 
 ### Watchers
 
-A team lead may want to hear about activity even when nobody mentions them.
-`/admin watch` makes a linked user a watcher for one repo (`api` or
-`org/api`; it autocompletes from the org's repos) or, with repo `*`, for the
-whole org. `repo` is required so an org-wide watch is never created by
-accident.
+Everyone who is linked is pinged when they're **involved**: @mentioned, asked
+to review, assigned, or their PR, issue or discussion gets a review or comment
+(see [Who gets pinged](#who-gets-pinged)). That needs no setup.
 
-| Level | Pinged for |
-|---|---|
-| `new-prs` | PRs opened, or marked ready for review |
-| `prs` | the above, plus PRs merged / closed / reopened and every submitted review |
-| `all` | the above, plus comments, issues opened/closed/reopened, discussions, published releases |
+A team lead may want to hear about everything, involved or not.
+`/admin watch` makes a linked user a **watcher**: pinged for **all activity**
+in one repo (`api` or `org/api`; it autocompletes from the org's repos) or,
+with repo `*`, in the whole org. `repo` is required so an org-wide watch is
+never created by accident. `/admin unwatch` puts them back to involved only.
 
-A person can have one org-wide watch and any number of per-repo watches. For
-each event the highest applicable level counts, so `new-prs` org-wide plus
-`all` on `api` means everything in `api` and only new PRs elsewhere. Draft
-PRs, pushes, edits, labels, inline review comments and bot activity never
-notify watchers, and nobody is notified about their own actions. Unlinking
-someone removes their watches.
+| Mode | How | Pinged for |
+|---|---|---|
+| Involved only | `/admin link` (the default) | mentions, review requests, assignments, reviews and comments on their own PRs, issues and discussions |
+| All activity | `/admin watch user repo` | the above, plus PRs opened / ready for review / merged / closed / reopened, every submitted review, comments, issues opened / closed / reopened, discussions, published releases |
+
+A person can have one org-wide watch and any number of per-repo watches; each
+event pings them once. Draft PRs, pushes, edits, labels, inline review
+comments and bot activity never notify watchers, and nobody is notified about
+their own actions. Unlinking someone removes their watches.
+
+Watches made before this change had a level (`new-prs`, `prs` or `all`). The
+upgrade turns each one into an all-activity watch on the same repo.
 
 ## Configuration
 

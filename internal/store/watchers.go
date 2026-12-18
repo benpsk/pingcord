@@ -8,19 +8,11 @@ import (
 	"time"
 )
 
-// Watch levels, from least to most activity.
-const (
-	LevelNewPRs = "new-prs"
-	LevelPRs    = "prs"
-	LevelAll    = "all"
-)
-
-// Watch is an admin-configured watch: DiscordID is pinged for activity at or
-// above Level, org-wide (Repo == "") or in one repo.
+// Watch is an admin-configured watch: DiscordID is pinged for all activity,
+// org-wide (Repo == "") or in one repo.
 type Watch struct {
 	DiscordID string
 	Repo      string
-	Level     string
 	CreatedBy string
 	CreatedAt time.Time
 }
@@ -29,27 +21,21 @@ type Watch struct {
 type Watcher struct {
 	DiscordID   string
 	Repo        string
-	Level       string
 	GitHubID    int64
 	GitHubLogin string
 }
 
-func validLevel(level string) bool {
-	return level == LevelNewPRs || level == LevelPRs || level == LevelAll
-}
-
-// SetWatch creates a watch or changes the level of an existing one for the
-// same user and repo.
+// SetWatch creates a watch, or records the new creator of an existing one for
+// the same user and repo.
 func (s *Store) SetWatch(ctx context.Context, w Watch) error {
-	if w.DiscordID == "" || w.CreatedBy == "" || !validLevel(w.Level) {
-		return errors.New("set watch: discord id, creator and a valid level are required")
+	if w.DiscordID == "" || w.CreatedBy == "" {
+		return errors.New("set watch: discord id and creator are required")
 	}
 	_, err := s.db.ExecContext(ctx, `
-		INSERT INTO watchers (discord_id, repo, level, created_by, created_at) VALUES (?, ?, ?, ?, ?)
+		INSERT INTO watchers (discord_id, repo, created_by, created_at) VALUES (?, ?, ?, ?)
 		ON CONFLICT (discord_id, repo) DO UPDATE SET
-			level      = excluded.level,
 			created_by = excluded.created_by`,
-		w.DiscordID, w.Repo, w.Level, w.CreatedBy, s.timestamp())
+		w.DiscordID, w.Repo, w.CreatedBy, s.timestamp())
 	if err != nil {
 		return fmt.Errorf("set watch: %w", err)
 	}
@@ -61,7 +47,7 @@ func (s *Store) RemoveWatch(ctx context.Context, discordID, repo string) (Watch,
 	var removed Watch
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
 		w, err := scanWatch(tx.QueryRowContext(ctx,
-			`SELECT discord_id, repo, level, created_by, created_at FROM watchers WHERE discord_id = ? AND repo = ?`,
+			`SELECT discord_id, repo, created_by, created_at FROM watchers WHERE discord_id = ? AND repo = ?`,
 			discordID, repo))
 		if err != nil {
 			return err
@@ -79,7 +65,7 @@ func (s *Store) RemoveWatch(ctx context.Context, discordID, repo string) (Watch,
 // ListWatches returns every watch, ordered by user then repo (org-wide first).
 func (s *Store) ListWatches(ctx context.Context) ([]Watch, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT discord_id, repo, level, created_by, created_at FROM watchers ORDER BY discord_id, repo`)
+		`SELECT discord_id, repo, created_by, created_at FROM watchers ORDER BY discord_id, repo`)
 	if err != nil {
 		return nil, fmt.Errorf("list watches: %w", err)
 	}
@@ -103,7 +89,7 @@ func (s *Store) ListWatches(ctx context.Context) ([]Watch, error) {
 // users who are linked (unlinked users can't be pinged).
 func (s *Store) WatchersFor(ctx context.Context, repo string) ([]Watcher, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT w.discord_id, w.repo, w.level, l.github_id, l.github_login
+		SELECT w.discord_id, w.repo, l.github_id, l.github_login
 		FROM watchers w JOIN links l ON l.discord_id = w.discord_id
 		WHERE w.repo = '' OR w.repo = ?
 		ORDER BY w.discord_id, w.repo`, repo)
@@ -115,7 +101,7 @@ func (s *Store) WatchersFor(ctx context.Context, repo string) ([]Watcher, error)
 	var out []Watcher
 	for rows.Next() {
 		var w Watcher
-		if err := rows.Scan(&w.DiscordID, &w.Repo, &w.Level, &w.GitHubID, &w.GitHubLogin); err != nil {
+		if err := rows.Scan(&w.DiscordID, &w.Repo, &w.GitHubID, &w.GitHubLogin); err != nil {
 			return nil, fmt.Errorf("scan watcher: %w", err)
 		}
 		out = append(out, w)
@@ -168,7 +154,7 @@ func scanWatch(r rowScanner) (Watch, error) {
 		w       Watch
 		created string
 	)
-	err := r.Scan(&w.DiscordID, &w.Repo, &w.Level, &w.CreatedBy, &created)
+	err := r.Scan(&w.DiscordID, &w.Repo, &w.CreatedBy, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Watch{}, ErrNotFound
 	}

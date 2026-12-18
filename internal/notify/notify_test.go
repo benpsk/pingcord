@@ -380,13 +380,13 @@ func newPR() githubhook.Event {
 	return githubhook.Event{
 		Name: "pull_request", Action: "opened", Repo: "my-org/api", Actor: bob,
 		Subject: githubhook.Subject{Kind: githubhook.KindPR, Number: 57, Title: "Fix rounding", Author: bob},
-		Watch:   githubhook.WatchActivity{Level: githubhook.WatchNewPRs, Reason: "new PR"},
+		Watch:   githubhook.WatchActivity{Reason: "new PR"},
 	}
 }
 
 func TestHandlePingsWatchers(t *testing.T) {
 	n, st, _, snd := setup()
-	st.watchers = []store.Watcher{{DiscordID: "100", Repo: "", Level: "new-prs", GitHubID: 1, GitHubLogin: "alice"}}
+	st.watchers = []store.Watcher{{DiscordID: "100", Repo: "", GitHubID: 1, GitHubLogin: "alice"}}
 
 	if _, err := n.Handle(context.Background(), newPR()); err != nil {
 		t.Fatal(err)
@@ -399,10 +399,10 @@ func TestHandlePingsWatchers(t *testing.T) {
 	}
 }
 
-func TestHandleWatcherLevelsAndRepos(t *testing.T) {
+func TestHandleWatcherRepos(t *testing.T) {
 	review := newPR()
 	review.Name, review.Action = "pull_request_review", "submitted"
-	review.Watch = githubhook.WatchActivity{Level: githubhook.WatchPRs, Reason: "new review"}
+	review.Watch = githubhook.WatchActivity{Reason: "new review"}
 
 	tests := []struct {
 		name     string
@@ -411,32 +411,28 @@ func TestHandleWatcherLevelsAndRepos(t *testing.T) {
 		want     string
 	}{
 		{
-			name:     "org-wide level too low",
-			watchers: []store.Watcher{{DiscordID: "100", Level: "new-prs", GitHubID: 1, GitHubLogin: "alice"}},
+			name:     "org-wide watch gets every watched event",
+			watchers: []store.Watcher{{DiscordID: "100", GitHubID: 1, GitHubLogin: "alice"}},
 			ev:       review,
+			want:     "<@100> new review",
 		},
 		{
-			name: "repo watch raises the level for that repo",
+			name: "org-wide and repo watch ping once",
 			watchers: []store.Watcher{
-				{DiscordID: "100", Level: "new-prs", GitHubID: 1, GitHubLogin: "alice"},
-				{DiscordID: "100", Repo: "api", Level: "all", GitHubID: 1, GitHubLogin: "alice"},
+				{DiscordID: "100", GitHubID: 1, GitHubLogin: "alice"},
+				{DiscordID: "100", Repo: "api", GitHubID: 1, GitHubLogin: "alice"},
 			},
 			ev:   review,
 			want: "<@100> new review",
 		},
 		{
 			name:     "watching another repo",
-			watchers: []store.Watcher{{DiscordID: "100", Repo: "web", Level: "all", GitHubID: 1, GitHubLogin: "alice"}},
+			watchers: []store.Watcher{{DiscordID: "100", Repo: "web", GitHubID: 1, GitHubLogin: "alice"}},
 			ev:       review,
 		},
 		{
 			name:     "watcher is the actor",
-			watchers: []store.Watcher{{DiscordID: "200", Level: "all", GitHubID: 2, GitHubLogin: "bob"}},
-			ev:       newPR(),
-		},
-		{
-			name:     "unknown level is ignored",
-			watchers: []store.Watcher{{DiscordID: "100", Level: "bogus", GitHubID: 1, GitHubLogin: "alice"}},
+			watchers: []store.Watcher{{DiscordID: "200", GitHubID: 2, GitHubLogin: "bob"}},
 			ev:       newPR(),
 		},
 	}
@@ -461,7 +457,7 @@ func TestHandleWatcherLevelsAndRepos(t *testing.T) {
 
 func TestHandleWatcherReasonCombinesWithDirectReason(t *testing.T) {
 	n, st, _, snd := setup()
-	st.watchers = []store.Watcher{{DiscordID: "300", Level: "new-prs", GitHubID: 3, GitHubLogin: "carol"}}
+	st.watchers = []store.Watcher{{DiscordID: "300", GitHubID: 3, GitHubLogin: "carol"}}
 	ev := newPR()
 	ev.Targets = []githubhook.Target{{User: carol, Reason: githubhook.ReasonReviewRequested}}
 
@@ -495,7 +491,7 @@ func TestHandleWatcherErrors(t *testing.T) {
 
 	n, st, _, snd := setup()
 	st.repoErr = errors.New("db busy")
-	st.watchers = []store.Watcher{{DiscordID: "100", Level: "all", GitHubID: 1, GitHubLogin: "alice"}}
+	st.watchers = []store.Watcher{{DiscordID: "100", GitHubID: 1, GitHubLogin: "alice"}}
 	if _, err := n.Handle(context.Background(), newPR()); err != nil || len(snd.sent) != 1 {
 		t.Fatalf("recording the repo is best effort: err=%v sent=%d", err, len(snd.sent))
 	}

@@ -140,9 +140,9 @@ func TestWebhookAdminCommandsAndAuthorization(t *testing.T) {
 	if len(links) != 1 || links[0].GitHubID != 42 {
 		t.Fatal(links)
 	}
-	send(5, 123, "private", "webhook-secret", "/admin watch 123 all acme/api")
+	send(5, 123, "private", "webhook-secret", "/admin watch 123 acme/api")
 	watches, _ := st.WatchersFor(ctx, "api")
-	if len(watches) != 1 || watches[0].Level != "all" {
+	if len(watches) != 1 || watches[0].Repo != "api" {
 		t.Fatal(watches)
 	}
 	send(6, 123, "private", "webhook-secret", "/admin ignore alice")
@@ -178,7 +178,7 @@ func TestWebhookAdminCommandsAndAuthorization(t *testing.T) {
 }
 
 func TestParseRejectsInvalidUserIDsAndArguments(t *testing.T) {
-	for _, args := range [][]string{{"link", "-1", "alice"}, {"link", "@alice", "alice"}, {"watch", "1", "all"}, {"unknown"}, {"list", "extra"}, {}} {
+	for _, args := range [][]string{{"link", "-1", "alice"}, {"link", "@alice", "alice"}, {"watch", "1"}, {"watch", "1", "all", "api"}, {"unknown"}, {"list", "extra"}, {}} {
 		if _, _, ok := parseAdmin(args); ok {
 			t.Fatal(args)
 		}

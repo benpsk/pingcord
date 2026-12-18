@@ -59,7 +59,7 @@ const help = `Admin commands (private chat only):
 /admin unlinked
 /admin ignore GITHUB_LOGIN
 /admin unignore GITHUB_LOGIN
-/admin watch TELEGRAM_USER_ID new-prs|prs|all REPO_OR_*
+/admin watch TELEGRAM_USER_ID REPO_OR_*  (all activity)
 /admin unwatch TELEGRAM_USER_ID REPO_OR_*
 /whoami — show your user ID and this chat ID
 Start this bot before an admin links you. GitHub notifications arrive here privately.`
@@ -145,7 +145,7 @@ func parseAdmin(args []string) (string, map[string]string, bool) {
 	}
 	fields := map[string][]string{
 		"link": {"user", "github"}, "unlink": {"user"}, "list": {}, "unlinked": {},
-		"ignore": {"github"}, "unignore": {"github"}, "watch": {"user", "level", "repo"}, "unwatch": {"user", "repo"},
+		"ignore": {"github"}, "unignore": {"github"}, "watch": {"user", "repo"}, "unwatch": {"user", "repo"},
 	}
 	names, ok := fields[args[0]]
 	if !ok || len(args) != len(names)+1 {

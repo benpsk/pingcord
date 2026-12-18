@@ -278,11 +278,14 @@ LICENSE                        MIT
 
 ## 15b. Watchers (added after launch)
 
-Admin-configured watchers (`/admin watch user level repo`, repo `*` = whole org) are pinged for
-activity without being mentioned: org-wide or per repo, at `new-prs`, `prs` or
-`all`. Stored per Discord user in `watchers` (migration 002), joined with
-`links` at notify time; the highest level across a person's org-wide and repo
-watches applies. Events are classified in `githubhook/watch.go`. Drafts and
+Admin-configured watchers (`/admin watch user repo`, repo `*` = whole org) are pinged for
+all activity without being mentioned: org-wide or per repo. Everyone linked
+and not watching gets only the pings for being involved (§5). Stored per
+Discord user in `watchers` (migration 002), joined with `links` at notify
+time; a person with an org-wide and a repo watch is pinged once. Watches
+first had levels (`new-prs`, `prs`, `all`); migration 004 dropped them and
+turned every watch into all activity on the same repo. Events are classified
+in `githubhook/watch.go`. Drafts and
 bots are excluded; the actor is never pinged. Repo autocomplete uses
 `seen_repos`, filled from webhook events (the token can't list private repos).
 

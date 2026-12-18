@@ -7,29 +7,20 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/benpsk/pingcord/internal/githubhook"
 	"github.com/benpsk/pingcord/internal/store"
 )
 
 var repoNameRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
 
-// levelDescriptions are shown in replies and as the level option's choices.
-var levelDescriptions = map[string]string{
-	store.LevelNewPRs: "new PRs",
-	store.LevelPRs:    "PRs (new, merged/closed, reviews)",
-	store.LevelAll:    "all activity",
-}
-
+// watch makes someone a watcher: pinged for all activity in a repo, or in the
+// whole org, on top of the pings they get for being involved.
 func (h *Handler) watch(ctx context.Context, in *interaction, admin string, opts []option) string {
-	discordID, levelName := optionValue(opts, "user"), optionValue(opts, "level")
-	if discordID == "" || levelName == "" {
-		return "Missing `user` or `level` option."
+	discordID := optionValue(opts, "user")
+	if discordID == "" {
+		return "Missing `user` option."
 	}
 	if u, ok := in.Data.Resolved.Users[discordID]; ok && u.Bot {
 		return "That Discord account is a bot; watchers must be people."
-	}
-	if _, ok := githubhook.ParseWatchLevel(levelName); !ok {
-		return fmt.Sprintf("Unknown level `%s`; pick new-prs, prs or all.", sanitize(levelName))
 	}
 	repo, msg := h.repoOption(opts)
 	if msg != "" {
@@ -39,12 +30,12 @@ func (h *Handler) watch(ctx context.Context, in *interaction, admin string, opts
 		return msg
 	}
 
-	if err := h.store.SetWatch(ctx, store.Watch{DiscordID: discordID, Repo: repo, Level: levelName, CreatedBy: admin}); err != nil {
+	if err := h.store.SetWatch(ctx, store.Watch{DiscordID: discordID, Repo: repo, CreatedBy: admin}); err != nil {
 		return h.internal(ctx, "watch", err)
 	}
-	what, where := levelDescriptions[levelName], scope(repo)
-	h.announce(fmt.Sprintf("👀 <@%s> set <@%s> to watch %s in %s", admin, discordID, what, where))
-	return fmt.Sprintf("<@%s> now watches %s in %s.", discordID, what, where)
+	where := scope(repo)
+	h.announce(fmt.Sprintf("👀 <@%s> set <@%s> to watch all activity in %s", admin, discordID, where))
+	return fmt.Sprintf("<@%s> now watches all activity in %s.", discordID, where)
 }
 
 func (h *Handler) unwatch(ctx context.Context, admin string, opts []option) string {
@@ -115,7 +106,7 @@ func scope(repo string) string {
 	return "`" + repo + "`"
 }
 
-// watcherLines renders "• <@id> new-prs (org) · all (api)", one per user.
+// watcherLines renders "• <@id> all activity: org · api", one per user.
 func watcherLines(watches []store.Watch) []string {
 	var (
 		order []string
@@ -129,11 +120,11 @@ func watcherLines(watches []store.Watch) []string {
 		if w.Repo != "" {
 			where = w.Repo
 		}
-		parts[w.DiscordID] = append(parts[w.DiscordID], fmt.Sprintf("%s (%s)", w.Level, where))
+		parts[w.DiscordID] = append(parts[w.DiscordID], where)
 	}
 	lines := make([]string, len(order))
 	for i, id := range order {
-		lines[i] = fmt.Sprintf("• <@%s> %s", id, strings.Join(parts[id], " · "))
+		lines[i] = fmt.Sprintf("• <@%s> all activity: %s", id, strings.Join(parts[id], " · "))
 	}
 	return lines
 }

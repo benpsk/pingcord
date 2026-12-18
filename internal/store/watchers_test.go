@@ -12,20 +12,20 @@ func TestSetAndListWatches(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newTestStore(t)
 
-	mustWatch(t, s, Watch{DiscordID: "100", Repo: "", Level: "new-prs", CreatedBy: "9"})
-	mustWatch(t, s, Watch{DiscordID: "100", Repo: "api", Level: "all", CreatedBy: "9"})
-	mustWatch(t, s, Watch{DiscordID: "200", Repo: "web", Level: "prs", CreatedBy: "9"})
-	// Same user + repo again updates the level instead of adding a row.
-	mustWatch(t, s, Watch{DiscordID: "100", Repo: "API", Level: "prs", CreatedBy: "8"})
+	mustWatch(t, s, Watch{DiscordID: "100", Repo: "", CreatedBy: "9"})
+	mustWatch(t, s, Watch{DiscordID: "100", Repo: "api", CreatedBy: "9"})
+	mustWatch(t, s, Watch{DiscordID: "200", Repo: "web", CreatedBy: "9"})
+	// Same user + repo again updates the creator instead of adding a row.
+	mustWatch(t, s, Watch{DiscordID: "100", Repo: "API", CreatedBy: "8"})
 
 	got, err := s.ListWatches(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []Watch{
-		{DiscordID: "100", Repo: "", Level: "new-prs", CreatedBy: "9", CreatedAt: t0},
-		{DiscordID: "100", Repo: "api", Level: "prs", CreatedBy: "8", CreatedAt: t0},
-		{DiscordID: "200", Repo: "web", Level: "prs", CreatedBy: "9", CreatedAt: t0},
+		{DiscordID: "100", Repo: "", CreatedBy: "9", CreatedAt: t0},
+		{DiscordID: "100", Repo: "api", CreatedBy: "8", CreatedAt: t0},
+		{DiscordID: "200", Repo: "web", CreatedBy: "9", CreatedAt: t0},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("watches =\n%+v\nwant\n%+v", got, want)
@@ -35,9 +35,8 @@ func TestSetAndListWatches(t *testing.T) {
 func TestSetWatchValidates(t *testing.T) {
 	s, _ := newTestStore(t)
 	for _, w := range []Watch{
-		{Repo: "", Level: "prs", CreatedBy: "9"},
-		{DiscordID: "1", Level: "everything", CreatedBy: "9"},
-		{DiscordID: "1", Level: "prs"},
+		{Repo: "", CreatedBy: "9"},
+		{DiscordID: "1"},
 	} {
 		if err := s.SetWatch(context.Background(), w); err == nil {
 			t.Errorf("SetWatch(%+v) expected error", w)
@@ -48,10 +47,10 @@ func TestSetWatchValidates(t *testing.T) {
 func TestRemoveWatch(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newTestStore(t)
-	mustWatch(t, s, Watch{DiscordID: "100", Repo: "api", Level: "all", CreatedBy: "9"})
+	mustWatch(t, s, Watch{DiscordID: "100", Repo: "api", CreatedBy: "9"})
 
 	got, err := s.RemoveWatch(ctx, "100", "API")
-	if err != nil || got.Level != "all" {
+	if err != nil || got.Repo != "api" {
 		t.Fatalf("RemoveWatch = %+v, %v", got, err)
 	}
 	if _, err := s.RemoveWatch(ctx, "100", "api"); !errors.Is(err, ErrNotFound) {
@@ -64,18 +63,18 @@ func TestWatchersForJoinsLinksAndMatchesRepo(t *testing.T) {
 	s, _ := newTestStore(t)
 	mustUpsert(t, s, Link{GitHubID: 1, GitHubLogin: "alice", DiscordID: "100", CreatedBy: "9"})
 	mustUpsert(t, s, Link{GitHubID: 2, GitHubLogin: "bob", DiscordID: "200", CreatedBy: "9"})
-	mustWatch(t, s, Watch{DiscordID: "100", Repo: "", Level: "new-prs", CreatedBy: "9"})
-	mustWatch(t, s, Watch{DiscordID: "100", Repo: "api", Level: "all", CreatedBy: "9"})
-	mustWatch(t, s, Watch{DiscordID: "200", Repo: "web", Level: "prs", CreatedBy: "9"})
-	mustWatch(t, s, Watch{DiscordID: "300", Repo: "", Level: "all", CreatedBy: "9"}) // not linked
+	mustWatch(t, s, Watch{DiscordID: "100", Repo: "", CreatedBy: "9"})
+	mustWatch(t, s, Watch{DiscordID: "100", Repo: "api", CreatedBy: "9"})
+	mustWatch(t, s, Watch{DiscordID: "200", Repo: "web", CreatedBy: "9"})
+	mustWatch(t, s, Watch{DiscordID: "300", Repo: "", CreatedBy: "9"}) // not linked
 
 	got, err := s.WatchersFor(ctx, "API")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []Watcher{
-		{DiscordID: "100", Repo: "", Level: "new-prs", GitHubID: 1, GitHubLogin: "alice"},
-		{DiscordID: "100", Repo: "api", Level: "all", GitHubID: 1, GitHubLogin: "alice"},
+		{DiscordID: "100", Repo: "", GitHubID: 1, GitHubLogin: "alice"},
+		{DiscordID: "100", Repo: "api", GitHubID: 1, GitHubLogin: "alice"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("WatchersFor(api) =\n%+v\nwant\n%+v", got, want)
@@ -86,7 +85,7 @@ func TestUnlinkRemovesWatches(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newTestStore(t)
 	mustUpsert(t, s, Link{GitHubID: 1, GitHubLogin: "alice", DiscordID: "100", CreatedBy: "9"})
-	mustWatch(t, s, Watch{DiscordID: "100", Level: "prs", CreatedBy: "9"})
+	mustWatch(t, s, Watch{DiscordID: "100", CreatedBy: "9"})
 
 	if _, err := s.DeleteLinkByDiscordID(ctx, "100"); err != nil {
 		t.Fatal(err)
@@ -101,7 +100,7 @@ func TestRelinkKeepsWatchesButMovingAccountAwayDropsThem(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newTestStore(t)
 	mustUpsert(t, s, Link{GitHubID: 1, GitHubLogin: "alice", DiscordID: "100", CreatedBy: "9"})
-	mustWatch(t, s, Watch{DiscordID: "100", Level: "prs", CreatedBy: "9"})
+	mustWatch(t, s, Watch{DiscordID: "100", CreatedBy: "9"})
 
 	// Discord 100 relinked to another GitHub account: the watch stays.
 	mustUpsert(t, s, Link{GitHubID: 5, GitHubLogin: "alice2", DiscordID: "100", CreatedBy: "9"})
@@ -143,7 +142,7 @@ func TestWatchMethodsOnClosedStore(t *testing.T) {
 	_ = s.Close()
 
 	errs := []error{
-		s.SetWatch(ctx, Watch{DiscordID: "1", Level: "prs", CreatedBy: "9"}),
+		s.SetWatch(ctx, Watch{DiscordID: "1", CreatedBy: "9"}),
 		func() error { _, err := s.RemoveWatch(ctx, "1", ""); return err }(),
 		func() error { _, err := s.ListWatches(ctx); return err }(),
 		func() error { _, err := s.WatchersFor(ctx, "api"); return err }(),
@@ -161,5 +160,45 @@ func mustWatch(t *testing.T, s *Store, w Watch) {
 	t.Helper()
 	if err := s.SetWatch(context.Background(), w); err != nil {
 		t.Fatalf("SetWatch(%+v): %v", w, err)
+	}
+}
+
+func TestMigrationTurnsLevelWatchesIntoAllActivity(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newTestStore(t)
+	// Simulate a database before migration 004: watches with levels.
+	if _, err := s.db.ExecContext(ctx, `
+		DROP TABLE watchers;
+		CREATE TABLE watchers (
+			discord_id TEXT NOT NULL,
+			repo       TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
+			level      TEXT NOT NULL CHECK (level IN ('new-prs', 'prs', 'all')),
+			created_by TEXT NOT NULL,
+			created_at TEXT NOT NULL,
+			PRIMARY KEY (discord_id, repo)
+		);
+		INSERT INTO watchers VALUES
+			('100', '', 'new-prs', '9', '2026-01-02T03:04:05Z'),
+			('100', 'api', 'all', '9', '2026-01-02T03:04:05Z'),
+			('200', 'web', 'prs', '8', '2026-01-02T03:04:05Z');
+		DELETE FROM schema_version WHERE version >= 4`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := s.ListWatches(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	want := []Watch{
+		{DiscordID: "100", Repo: "", CreatedBy: "9", CreatedAt: when},
+		{DiscordID: "100", Repo: "api", CreatedBy: "9", CreatedAt: when},
+		{DiscordID: "200", Repo: "web", CreatedBy: "8", CreatedAt: when},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("watches after migration =\n%+v\nwant\n%+v", got, want)
 	}
 }

@@ -206,10 +206,10 @@ func (n *Notifier) candidates(ctx context.Context, ev githubhook.Event) ([]candi
 	return append(out, watchers...), nil
 }
 
-// watcherCandidates returns the watchers whose level (their highest across
-// the org-wide watch and the watch for this repo) covers the event.
+// watcherCandidates returns everyone watching the org or this repo, once
+// each, for events that concern watchers.
 func (n *Notifier) watcherCandidates(ctx context.Context, ev githubhook.Event) ([]candidate, error) {
-	if ev.Watch.Level == githubhook.WatchNone {
+	if !ev.Watch.Watched() {
 		return nil, nil
 	}
 	rows, err := n.store.WatchersFor(ctx, repoName(ev.Repo))
@@ -218,28 +218,15 @@ func (n *Notifier) watcherCandidates(ctx context.Context, ev githubhook.Event) (
 	}
 
 	var (
-		order []string
-		best  = map[string]store.Watcher{}
-		level = map[string]githubhook.WatchLevel{}
+		out  []candidate
+		seen = map[string]bool{}
 	)
 	for _, w := range rows {
-		l, ok := githubhook.ParseWatchLevel(w.Level)
-		if !ok {
+		if seen[w.DiscordID] {
 			continue
 		}
-		if _, seen := best[w.DiscordID]; !seen {
-			order = append(order, w.DiscordID)
-		}
-		if l > level[w.DiscordID] {
-			best[w.DiscordID], level[w.DiscordID] = w, l
-		}
-	}
-
-	var out []candidate
-	for _, id := range order {
-		if w := best[id]; level[id] >= ev.Watch.Level {
-			out = append(out, candidate{id: w.GitHubID, login: w.GitHubLogin, reason: ev.Watch.Reason})
-		}
+		seen[w.DiscordID] = true
+		out = append(out, candidate{id: w.GitHubID, login: w.GitHubLogin, reason: ev.Watch.Reason})
 	}
 	return out, nil
 }

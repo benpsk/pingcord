@@ -50,11 +50,11 @@ func TestRegisterCommands(t *testing.T) {
 			continue
 		}
 		opts := sub["options"].([]any)
-		level := opts[1].(map[string]any)
-		if level["name"] != "level" || len(level["choices"].([]any)) != 3 {
-			t.Errorf("watch level option = %+v", level)
+		if len(opts) != 2 {
+			t.Errorf("watch options = %+v, want user and repo", opts)
+			continue
 		}
-		repo := opts[2].(map[string]any)
+		repo := opts[1].(map[string]any)
 		if repo["name"] != "repo" || repo["required"] != true || repo["autocomplete"] != true {
 			t.Errorf("watch repo option = %+v", repo)
 		}
