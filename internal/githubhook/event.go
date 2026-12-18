@@ -38,6 +38,9 @@ func Parse(name string, body []byte) (Event, error) {
 	if err := json.Unmarshal(body, &p); err != nil {
 		return Event{}, fmt.Errorf("decode %s payload: %w", name, err)
 	}
+	if name == "workflow_run" {
+		return parseWorkflowRun(name, &p), nil
+	}
 
 	primary, err := primaryObject(name, &p, raw)
 	if err != nil {

@@ -13,19 +13,20 @@ func TestSetAndListWatches(t *testing.T) {
 	s, _ := newTestStore(t)
 
 	mustWatch(t, s, Watch{DiscordID: "100", Repo: "", CreatedBy: "9"})
-	mustWatch(t, s, Watch{DiscordID: "100", Repo: "api", CreatedBy: "9"})
-	mustWatch(t, s, Watch{DiscordID: "200", Repo: "web", CreatedBy: "9"})
-	// Same user + repo again updates the creator instead of adding a row.
-	mustWatch(t, s, Watch{DiscordID: "100", Repo: "API", CreatedBy: "8"})
+	mustWatch(t, s, Watch{DiscordID: "100", Repo: "api", CI: "failure", CreatedBy: "9"})
+	mustWatch(t, s, Watch{DiscordID: "200", Repo: "web", CI: "success", CreatedBy: "9"})
+	// Same user + repo again updates the CI choice and creator instead of
+	// adding a row.
+	mustWatch(t, s, Watch{DiscordID: "100", Repo: "API", CI: "both", CreatedBy: "8"})
 
 	got, err := s.ListWatches(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []Watch{
-		{DiscordID: "100", Repo: "", CreatedBy: "9", CreatedAt: t0},
-		{DiscordID: "100", Repo: "api", CreatedBy: "8", CreatedAt: t0},
-		{DiscordID: "200", Repo: "web", CreatedBy: "9", CreatedAt: t0},
+		{DiscordID: "100", Repo: "", CI: "failure", CreatedBy: "9", CreatedAt: t0},
+		{DiscordID: "100", Repo: "api", CI: "both", CreatedBy: "8", CreatedAt: t0},
+		{DiscordID: "200", Repo: "web", CI: "success", CreatedBy: "9", CreatedAt: t0},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("watches =\n%+v\nwant\n%+v", got, want)
@@ -37,6 +38,7 @@ func TestSetWatchValidates(t *testing.T) {
 	for _, w := range []Watch{
 		{Repo: "", CreatedBy: "9"},
 		{DiscordID: "1"},
+		{DiscordID: "1", CI: "always", CreatedBy: "9"},
 	} {
 		if err := s.SetWatch(context.Background(), w); err == nil {
 			t.Errorf("SetWatch(%+v) expected error", w)
@@ -73,8 +75,8 @@ func TestWatchersForJoinsLinksAndMatchesRepo(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Watcher{
-		{DiscordID: "100", Repo: "", GitHubID: 1, GitHubLogin: "alice"},
-		{DiscordID: "100", Repo: "api", GitHubID: 1, GitHubLogin: "alice"},
+		{DiscordID: "100", Repo: "", CI: "failure", GitHubID: 1, GitHubLogin: "alice"},
+		{DiscordID: "100", Repo: "api", CI: "failure", GitHubID: 1, GitHubLogin: "alice"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("WatchersFor(api) =\n%+v\nwant\n%+v", got, want)
@@ -194,11 +196,32 @@ func TestMigrationTurnsLevelWatchesIntoAllActivity(t *testing.T) {
 	}
 	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	want := []Watch{
-		{DiscordID: "100", Repo: "", CreatedBy: "9", CreatedAt: when},
-		{DiscordID: "100", Repo: "api", CreatedBy: "9", CreatedAt: when},
-		{DiscordID: "200", Repo: "web", CreatedBy: "8", CreatedAt: when},
+		{DiscordID: "100", Repo: "", CI: "failure", CreatedBy: "9", CreatedAt: when},
+		{DiscordID: "100", Repo: "api", CI: "failure", CreatedBy: "9", CreatedAt: when},
+		{DiscordID: "200", Repo: "web", CI: "failure", CreatedBy: "8", CreatedAt: when},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("watches after migration =\n%+v\nwant\n%+v", got, want)
+	}
+}
+
+func TestCIChoices(t *testing.T) {
+	for _, ci := range []string{CIFailure, CISuccess, CIBoth} {
+		if !ValidCI(ci) {
+			t.Errorf("%q should be valid", ci)
+		}
+	}
+	if ValidCI("") || ValidCI("failed") {
+		t.Error("only failure, success and both are valid")
+	}
+	covers := map[[2]string]bool{
+		{CIFailure, "failure"}: true, {CIFailure, "success"}: false,
+		{CISuccess, "success"}: true, {CISuccess, "failure"}: false,
+		{CIBoth, "failure"}: true, {CIBoth, "success"}: true,
+	}
+	for in, want := range covers {
+		if got := CICovers(in[0], in[1]); got != want {
+			t.Errorf("CICovers(%q, %q) = %v", in[0], in[1], got)
+		}
 	}
 }

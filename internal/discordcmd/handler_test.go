@@ -656,7 +656,7 @@ func TestWatchOrgWide(t *testing.T) {
 	code, resp := hs.post(t, adminCmd("watch", "user", userID, "repo", "*"))
 
 	expectReply(t, code, resp, "<@"+userID+">", "all activity", "the whole org")
-	want := store.Watch{DiscordID: userID, Repo: "", CreatedBy: adminID}
+	want := store.Watch{DiscordID: userID, Repo: "", CI: "failure", CreatedBy: adminID}
 	if len(hs.store.watches) != 1 || hs.store.watches[0] != want {
 		t.Fatalf("watches = %+v", hs.store.watches)
 	}
@@ -687,6 +687,36 @@ func TestWatchRepo(t *testing.T) {
 	}
 }
 
+func TestWatchCIChoice(t *testing.T) {
+	tests := []struct {
+		ci, want, label string
+	}{
+		{"", "failure", "failures only"},
+		{"failure", "failure", "failures only"},
+		{"success", "success", "successes only"},
+		{"both", "both", "both"},
+	}
+	for _, tt := range tests {
+		t.Run("ci="+tt.ci, func(t *testing.T) {
+			hs := linkedHarness(t)
+			opts := []string{"user", userID, "repo", "api"}
+			if tt.ci != "" {
+				opts = append(opts, "ci", tt.ci)
+			}
+
+			code, resp := hs.post(t, adminCmd("watch", opts...))
+
+			expectReply(t, code, resp, "(CI: "+tt.label+")")
+			if len(hs.store.watches) != 1 || hs.store.watches[0].CI != tt.want {
+				t.Fatalf("watches = %+v", hs.store.watches)
+			}
+			if len(hs.ann.sent) != 1 || !strings.Contains(hs.ann.sent[0].Content, "CI: "+tt.label) {
+				t.Fatalf("announcement = %+v", hs.ann.sent)
+			}
+		})
+	}
+}
+
 func TestWatchRejections(t *testing.T) {
 	tests := []struct {
 		name  string
@@ -697,6 +727,7 @@ func TestWatchRejections(t *testing.T) {
 		{name: "not linked", opts: []string{"user", userID, "repo", "*"}, setup: func(h *harness) { h.store.links = nil }, want: "isn't linked"},
 		{name: "bot", opts: []string{"user", "999999999999999999"}, want: "bot"},
 		{name: "missing user", opts: []string{"repo", "*"}, want: "Missing `user`"},
+		{name: "unknown ci", opts: []string{"user", userID, "repo", "*", "ci", "failed"}, want: "Unknown ci `failed`"},
 		{name: "other org", opts: []string{"user", userID, "repo", "other-org/api"}, want: "my-org"},
 		{name: "bad repo name", opts: []string{"user", userID, "repo", "api; rm -rf"}, want: "isn't a valid repository"},
 		{name: "missing repo", opts: []string{"user", userID}, want: "`*` for the whole org"},
@@ -764,13 +795,13 @@ func TestUnwatchRequiresRepo(t *testing.T) {
 func TestListShowsWatchers(t *testing.T) {
 	hs := linkedHarness(t)
 	hs.store.watches = []store.Watch{
-		{DiscordID: userID, Repo: ""},
-		{DiscordID: userID, Repo: "api"},
+		{DiscordID: userID, Repo: ""}, // stored before CI choices: failures only
+		{DiscordID: userID, Repo: "api", CI: "both"},
 	}
 
 	code, resp := hs.post(t, adminCmd("list"))
 
-	expectReply(t, code, resp, "**Watchers**", "<@"+userID+"> all activity: org · api")
+	expectReply(t, code, resp, "**Watchers**", "<@"+userID+"> all activity: org (CI: failures only) · api (CI: both)")
 }
 
 func TestAutocompleteRepos(t *testing.T) {

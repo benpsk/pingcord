@@ -564,3 +564,124 @@ func TestDirectDeliveryDoesNotInheritSharedChannelRecipientLimit(t *testing.T) {
 		t.Fatalf("deliveries = %d; error = %v", len(result.Pinged), err)
 	}
 }
+
+// --- CI runs -----------------------------------------------------------------
+
+func ciRun(conclusion string) githubhook.Event {
+	ev := githubhook.Event{
+		Name: "workflow_run", Action: "completed", Repo: "my-org/api", Actor: alice,
+		Subject: githubhook.Subject{Kind: githubhook.KindCIRun, Number: 42, Title: "ci failed on feature/login"},
+		URL:     "https://github.com/my-org/api/actions/runs/555",
+		CI:      &githubhook.CIRun{Workflow: "ci", Branch: "feature/login", Conclusion: conclusion},
+		Watch:   githubhook.WatchActivity{Reason: "CI failed", CI: conclusion},
+	}
+	if conclusion == githubhook.CIFailure {
+		ev.Targets = []githubhook.Target{{User: alice, Reason: githubhook.ReasonCIFailed, Self: true}}
+	} else {
+		ev.Subject.Title, ev.Watch.Reason = "ci passed on feature/login", "CI passed"
+	}
+	return ev
+}
+
+func TestHandleCIFailurePingsWhoeverStartedTheRun(t *testing.T) {
+	n, _, _, snd := setup()
+
+	if _, err := n.Handle(context.Background(), ciRun(githubhook.CIFailure)); err != nil {
+		t.Fatal(err)
+	}
+	if len(snd.sent) != 1 || snd.sent[0].Content != "<@100> your CI run failed" {
+		t.Fatalf("sent = %+v", snd.sent)
+	}
+	embed := snd.sent[0].Embeds[0]
+	if embed.Title != "[my-org/api] CI run #42: ci failed on feature/login" || embed.Footer.Text != "workflow_run · failure" {
+		t.Fatalf("embed = %q / %q", embed.Title, embed.Footer.Text)
+	}
+}
+
+func TestHandleCIWatchersByChoice(t *testing.T) {
+	tests := []struct {
+		name     string
+		ev       githubhook.Event
+		watchers []store.Watcher
+		want     string
+	}{
+		{
+			name:     "failure watcher on a failure",
+			ev:       ciRun(githubhook.CIFailure),
+			watchers: []store.Watcher{{DiscordID: "300", CI: store.CIFailure, GitHubID: 3, GitHubLogin: "carol"}},
+			want:     "<@100> your CI run failed\n<@300> CI failed",
+		},
+		{
+			name:     "failure watcher on a success",
+			ev:       ciRun(githubhook.CISuccess),
+			watchers: []store.Watcher{{DiscordID: "300", CI: store.CIFailure, GitHubID: 3, GitHubLogin: "carol"}},
+		},
+		{
+			name:     "success watcher on a success",
+			ev:       ciRun(githubhook.CISuccess),
+			watchers: []store.Watcher{{DiscordID: "300", CI: store.CISuccess, GitHubID: 3, GitHubLogin: "carol"}},
+			want:     "<@300> CI passed",
+		},
+		{
+			name:     "both on a success",
+			ev:       ciRun(githubhook.CISuccess),
+			watchers: []store.Watcher{{DiscordID: "300", CI: store.CIBoth, GitHubID: 3, GitHubLogin: "carol"}},
+			want:     "<@300> CI passed",
+		},
+		{
+			name: "repo watch decides over the org-wide one",
+			ev:   ciRun(githubhook.CISuccess),
+			watchers: []store.Watcher{
+				{DiscordID: "300", CI: store.CIFailure, GitHubID: 3, GitHubLogin: "carol"},
+				{DiscordID: "300", Repo: "api", CI: store.CIBoth, GitHubID: 3, GitHubLogin: "carol"},
+			},
+			want: "<@300> CI passed",
+		},
+		{
+			name: "repo watch can also narrow the org-wide one",
+			ev:   ciRun(githubhook.CISuccess),
+			watchers: []store.Watcher{
+				{DiscordID: "300", CI: store.CIBoth, GitHubID: 3, GitHubLogin: "carol"},
+				{DiscordID: "300", Repo: "api", CI: store.CIFailure, GitHubID: 3, GitHubLogin: "carol"},
+			},
+		},
+		{
+			name:     "the actor is pinged once, for their own run",
+			ev:       ciRun(githubhook.CIFailure),
+			watchers: []store.Watcher{{DiscordID: "100", CI: store.CIFailure, GitHubID: 1, GitHubLogin: "alice"}},
+			want:     "<@100> your CI run failed",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			n, st, _, snd := setup()
+			st.watchers = tt.watchers
+
+			if _, err := n.Handle(context.Background(), tt.ev); err != nil {
+				t.Fatal(err)
+			}
+			got := ""
+			if len(snd.sent) > 0 {
+				got = snd.sent[0].Content
+			}
+			if got != tt.want {
+				t.Fatalf("content = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestHandleCIRunsByBotsAreSkipped(t *testing.T) {
+	n, st, _, snd := setup()
+	st.watchers = []store.Watcher{{DiscordID: "300", CI: store.CIBoth, GitHubID: 3, GitHubLogin: "carol"}}
+	ev := ciRun(githubhook.CIFailure)
+	bot := githubhook.User{ID: 6, Login: "renovate[bot]", IsBot: true}
+	ev.Actor, ev.Targets = bot, []githubhook.Target{{User: bot, Reason: githubhook.ReasonCIFailed, Self: true}}
+
+	if _, err := n.Handle(context.Background(), ev); err != nil {
+		t.Fatal(err)
+	}
+	if len(snd.sent) != 0 {
+		t.Fatalf("bot runs notify nobody: %+v", snd.sent)
+	}
+}

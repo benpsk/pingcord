@@ -81,12 +81,14 @@ func New(st Store, dir Directory, sender Sender, opts ...Option) *Notifier {
 	return n
 }
 
-// candidate is a GitHub user who may be pinged, with one reason.
+// candidate is a GitHub user who may be pinged, with one reason. self
+// candidates are pinged even when they triggered the event.
 type candidate struct {
 	id     int64
 	login  string
 	isBot  bool
 	reason string
+	self   bool
 }
 
 // recipient is a Discord user to ping with all of their reasons.
@@ -167,7 +169,7 @@ func (n *Notifier) candidates(ctx context.Context, ev githubhook.Event) ([]candi
 	var out []candidate
 	for _, t := range ev.Targets {
 		if t.Team == "" {
-			out = append(out, candidate{id: t.User.ID, login: t.User.Login, isBot: t.User.IsBot, reason: string(t.Reason)})
+			out = append(out, candidate{id: t.User.ID, login: t.User.Login, isBot: t.User.IsBot, reason: string(t.Reason), self: t.Self})
 			continue
 		}
 		members, err := n.teamCandidates(ctx, t.Team, string(t.Reason)+" via @\u200b"+t.Team)
@@ -207,7 +209,9 @@ func (n *Notifier) candidates(ctx context.Context, ev githubhook.Event) ([]candi
 }
 
 // watcherCandidates returns everyone watching the org or this repo, once
-// each, for events that concern watchers.
+// each, for events that concern watchers. For CI runs only watchers whose CI
+// choice covers the run's outcome are returned; a person's watch on this repo
+// decides over their org-wide one.
 func (n *Notifier) watcherCandidates(ctx context.Context, ev githubhook.Event) ([]candidate, error) {
 	if !ev.Watch.Watched() {
 		return nil, nil
@@ -218,14 +222,25 @@ func (n *Notifier) watcherCandidates(ctx context.Context, ev githubhook.Event) (
 	}
 
 	var (
-		out  []candidate
-		seen = map[string]bool{}
+		order []string
+		best  = map[string]store.Watcher{}
 	)
 	for _, w := range rows {
-		if seen[w.DiscordID] {
+		prev, seen := best[w.DiscordID]
+		if !seen {
+			order = append(order, w.DiscordID)
+		}
+		if !seen || (prev.Repo == "" && w.Repo != "") {
+			best[w.DiscordID] = w
+		}
+	}
+
+	var out []candidate
+	for _, id := range order {
+		w := best[id]
+		if ev.Watch.CI != "" && !store.CICovers(w.CI, ev.Watch.CI) {
 			continue
 		}
-		seen[w.DiscordID] = true
 		out = append(out, candidate{id: w.GitHubID, login: w.GitHubLogin, reason: ev.Watch.Reason})
 	}
 	return out, nil
@@ -259,7 +274,8 @@ func (n *Notifier) teamCandidates(ctx context.Context, team, reason string) ([]c
 	return out, nil
 }
 
-// filter drops the actor, bots (when configured) and ignored users.
+// filter drops the actor (unless the candidate is about their own action, like
+// a CI run they started), bots (when configured) and ignored users.
 func (n *Notifier) filter(ctx context.Context, actor githubhook.User, cands []candidate) ([]candidate, error) {
 	ids := make([]int64, 0, len(cands))
 	for _, c := range cands {
@@ -273,7 +289,7 @@ func (n *Notifier) filter(ctx context.Context, actor githubhook.User, cands []ca
 	out := make([]candidate, 0, len(cands))
 	for _, c := range cands {
 		isBot := c.isBot || strings.HasSuffix(c.login, "[bot]")
-		if c.id <= 0 || c.id == actor.ID || ignored[c.id] || (n.ignoreBots && isBot) {
+		if c.id <= 0 || (c.id == actor.ID && !c.self) || ignored[c.id] || (n.ignoreBots && isBot) {
 			continue
 		}
 		out = append(out, c)

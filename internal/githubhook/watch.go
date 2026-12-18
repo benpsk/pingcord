@@ -5,6 +5,9 @@ package githubhook
 // any event with a Reason reaches every matching watcher.
 type WatchActivity struct {
 	Reason string // empty: no watcher is pinged
+	// CI is the run's conclusion (CIFailure or CISuccess) for CI events, so
+	// only watchers who chose that outcome are pinged. Empty for other events.
+	CI string
 }
 
 // Watched reports whether the event concerns watchers at all.

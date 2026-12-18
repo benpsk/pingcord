@@ -289,6 +289,27 @@ in `githubhook/watch.go`. Drafts and
 bots are excluded; the actor is never pinged. Repo autocomplete uses
 `seen_repos`, filled from webhook events (the token can't list private repos).
 
+## 15c. CI runs (added after launch)
+
+`workflow_run.completed` events (webhook event **Workflow runs**) are parsed in
+`githubhook/ci.go`. Conclusions are named as GitHub names them: `failure`
+(also `timed_out` and `startup_failure`) and `success`; anything else
+(cancelled, skipped, …) notifies nobody.
+
+- **Involved:** a failure pings the run's `actor` and, if different, its
+  `triggering_actor` (a re-run), as `Self` targets that bypass the "never ping
+  the actor" rule. A success pings them nothing. The run payload doesn't name
+  the PR author, so a run on someone else's PR pings whoever pushed to it.
+- **Watchers:** each watch has a `ci` choice (`failure` default, `success`,
+  `both`; migration 005), set with the optional `ci` option of `/admin watch`
+  (labels: Failures only, Successes only, Both). A person's watch on the
+  repo decides over their org-wide one.
+- Bot-started runs (Dependabot, Renovate) notify nobody, like other bot
+  activity. The message is titled `[org/repo] CI run #N: <workflow>
+  failed|passed on <branch>`, shows the run's title (commit message or PR
+  title, never scanned for mentions) and links to the run; the footer is
+  `workflow_run · failure|success`.
+
 ## 16. Later (not v1)
 
 - Opt-in self-service `/link` with GitHub OAuth proof of ownership

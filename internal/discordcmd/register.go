@@ -48,6 +48,14 @@ func githubOpt(desc string) commandOption {
 	return commandOption{Type: optString, Name: "github", Description: desc, Required: true, Autocomplete: true}
 }
 
+func ciOpt() commandOption {
+	opt := commandOption{Type: optString, Name: "ci", Description: "Which CI run outcomes to ping them for (default: failures only)"}
+	for _, ci := range ciOrder {
+		opt.Choices = append(opt.Choices, choice{Name: ciLabels[ci], Value: ci})
+	}
+	return opt
+}
+
 func repoOpt() commandOption {
 	return commandOption{Type: optString, Name: "repo", Description: "Repository, or * for the whole org", Required: true, Autocomplete: true}
 }
@@ -68,7 +76,7 @@ func commands() []commandDef {
 			sub("unlinked", "Org members who don't have a link yet"),
 			sub("ignore", "Never ping a GitHub user", githubOpt("GitHub username to ignore")),
 			sub("unignore", "Allow pinging an ignored GitHub user again", githubOpt("Ignored GitHub username")),
-			sub("watch", "Ping someone for all activity in a repo or the whole org", userOpt(), repoOpt()),
+			sub("watch", "Ping someone for all activity in a repo or the whole org", userOpt(), repoOpt(), ciOpt()),
 			sub("unwatch", "Stop a watch (repo * is the org-wide one)", userOpt(), repoOpt()),
 		},
 	}}

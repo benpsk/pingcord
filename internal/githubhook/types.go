@@ -25,6 +25,7 @@ const (
 	KindDiscussion Kind = "discussion"
 	KindCommit     Kind = "commit"
 	KindRelease    Kind = "release"
+	KindCIRun      Kind = "CI run"
 )
 
 // Subject is the PR, issue, discussion, commit or release an event is about.
@@ -49,14 +50,32 @@ const (
 	ReasonCommentOnPR         Reason = "commented on your PR"
 	ReasonCommentOnIssue      Reason = "commented on your issue"
 	ReasonCommentOnDiscussion Reason = "commented on your discussion"
+	ReasonCIFailed            Reason = "your CI run failed"
+)
+
+// CI run conclusions pingcord reports, named as GitHub names them. GitHub's
+// timed_out and startup_failure count as failure; other conclusions
+// (cancelled, skipped, neutral, …) are not reported.
+const (
+	CIFailure = "failure"
+	CISuccess = "success"
 )
 
 // Target is a recipient chosen by role (reviewer, assignee, author). Exactly
-// one of User or Team ("org/slug") is set.
+// one of User or Team ("org/slug") is set. Self targets are pinged even when
+// they triggered the event: a CI run that someone started is about them.
 type Target struct {
 	User   User
 	Team   string
 	Reason Reason
+	Self   bool
+}
+
+// CIRun describes a finished GitHub Actions workflow run.
+type CIRun struct {
+	Workflow   string // workflow name, e.g. "deploy-staging"
+	Branch     string // head branch
+	Conclusion string // CIFailure or CISuccess
 }
 
 // Event is a normalized GitHub webhook delivery.
@@ -73,6 +92,7 @@ type Event struct {
 	Mentions mention.Result   // @mentions in the new text (only new ones on edits)
 	Users    map[int64]string // every id → login seen, for rename tracking
 	Watch    WatchActivity    // which watchers this event concerns
+	CI       *CIRun           // set for finished workflow runs that are reported
 }
 
 // ghUser mirrors GitHub's user object.
@@ -157,11 +177,24 @@ type ghPayload struct {
 	RequestedTeam     *struct {
 		Slug string `json:"slug"`
 	} `json:"requested_team"`
-	Changes *struct {
+	WorkflowRun *ghWorkflowRun `json:"workflow_run"`
+	Changes     *struct {
 		Body *struct {
 			From string `json:"from"`
 		} `json:"body"`
 	} `json:"changes"`
+}
+
+// ghWorkflowRun covers the fields pingcord reads from a workflow_run event.
+type ghWorkflowRun struct {
+	Name            string  `json:"name"`
+	DisplayTitle    string  `json:"display_title"`
+	HTMLURL         string  `json:"html_url"`
+	RunNumber       int     `json:"run_number"`
+	HeadBranch      string  `json:"head_branch"`
+	Conclusion      string  `json:"conclusion"`
+	Actor           *ghUser `json:"actor"`
+	TriggeringActor *ghUser `json:"triggering_actor"`
 }
 
 func (p *ghPayload) org() string {

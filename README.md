@@ -28,10 +28,13 @@ they're needed.
   assigned, review or comment on your PR or issue) plus @user and @team
   mentions anywhere: PRs, issues, comments, reviews, discussions, commit
   comments, releases.
+- **CI results.** A failed GitHub Actions run pings whoever started it;
+  watchers choose failures, successes or both.
 - **No config for event types.** The events you tick in GitHub's webhook
   settings decide what's on.
 - **Low noise.** Mentions inside code, quotes and PR-template comments are
-  ignored. You're never pinged for your own actions. Edits only ping
+  ignored. You're never pinged for your own actions (except your own failed
+  CI run). Edits only ping
   newly added mentions, bots are skipped, and each GitHub event produces one
   Discord message.
 - **Survives renames.** Links use GitHub's and Discord's permanent numeric IDs,
@@ -118,7 +121,7 @@ No GitHub Actions workflow is needed to send notifications.
    /admin unlinked
    /admin list
    /admin watch 234567890 *
-   /admin watch 234567890 api
+   /admin watch 234567890 api both
    /admin unwatch 234567890 api
    /admin ignore alice-dev
    /admin unignore alice-dev
@@ -126,7 +129,8 @@ No GitHub Actions workflow is needed to send notifications.
    ```
 
    `/admin link` takes a Telegram user ID followed by a GitHub login. A watch is
-   all activity in one repository, or `*` for the whole org. `/start` and `/help` show command syntax; `/whoami` shows user and chat
+   all activity in one repository, or `*` for the whole org; an optional last
+   word picks the CI outcomes (`failure`, the default, `success` or `both`). `/start` and `/help` show command syntax; `/whoami` shows user and chat
    IDs. Only `ADMIN_TELEGRAM_IDS` can run admin commands. Group admin commands
    are ignored to keep account management private.
 
@@ -164,9 +168,11 @@ retried update may repeat an audit message.
 | Comment on your PR, issue or discussion | its author |
 | Inline review comment | only people @mentioned in it (the author is pinged once by the review itself) |
 | Release published | people @mentioned in the release notes (once, and never for drafts) |
+| A GitHub Actions run fails (or times out) | whoever started it: the person who pushed or opened the PR, and whoever re-ran it |
 | Anything a **watcher** watches | the watcher (see [Watchers](#watchers)) |
 
-Never pinged: the person who triggered the event, bots (configurable), users an
+Never pinged: the person who triggered the event (except for their own failed
+CI run), bots (configurable; runs started by bots notify nobody), users an
 admin has ignored, and anyone without a link (they show up in `/admin unlinked`).
 To keep things bounded, at most 25 @users and 5 @teams are resolved per event,
 and only teams in `GITHUB_ORG` count. Deliveries from other orgs are ignored.
@@ -235,7 +241,7 @@ thing on `127.0.0.1:8090`; point your reverse proxy at it with
    - **Events:** *Let me select individual events*, then tick **Issues, Issue
      comments, Pull requests, Pull request reviews, Pull request review
      comments**. Optionally also tick *Discussions, Discussion comments, Commit
-     comments, Releases*.
+     comments, Releases*. Tick **Workflow runs** for CI results.
 
    GitHub sends a `ping` event, which should show a green ✓ under *Recent Deliveries*.
 
@@ -264,7 +270,7 @@ change is posted to the channel as an audit line that doesn't ping anyone.
 | `/admin unlinked` | Org members without a link |
 | `/admin ignore github` | Never ping this GitHub user |
 | `/admin unignore github` | Undo `ignore` |
-| `/admin watch user repo` | Ping someone for all activity in a repo (`*` = the whole org) (see below) |
+| `/admin watch user repo [ci]` | Ping someone for all activity in a repo (`*` = the whole org), and for the CI outcomes in `ci` (see below) |
 | `/admin unwatch user repo` | Stop a watch (`*` = the org-wide one) |
 
 ### Watchers
@@ -282,10 +288,38 @@ never created by accident. `/admin unwatch` puts them back to involved only.
 | Mode | How | Pinged for |
 |---|---|---|
 | Involved only | `/admin link` (the default) | mentions, review requests, assignments, reviews and comments on their own PRs, issues and discussions |
-| All activity | `/admin watch user repo` | the above, plus PRs opened / ready for review / merged / closed / reopened, every submitted review, comments, issues opened / closed / reopened, discussions, published releases |
+| All activity | `/admin watch user repo` | the above, plus PRs opened / ready for review / merged / closed / reopened, every submitted review, comments, issues opened / closed / reopened, discussions, published releases, and CI runs (see below) |
 
 A person can have one org-wide watch and any number of per-repo watches; each
-event pings them once. Draft PRs, pushes, edits, labels, inline review
+event pings them once.
+
+#### CI runs
+
+With **Workflow runs** ticked in the GitHub webhook, a finished GitHub Actions
+run pings:
+
+- **Involved:** when the run fails, whoever started it (the person who pushed
+  or opened the PR, and whoever re-ran it), even though it's their own action.
+  A run that passes pings them nothing.
+- **Watchers:** according to the watch's optional `ci` option. Its names
+  follow the run's conclusion on GitHub:
+
+| `ci` | Shown in Discord as | Pinged when a run… |
+|---|---|---|
+| `failure` (default) | Failures only | fails, times out or can't start |
+| `success` | Successes only | passes |
+| `both` | Both | passes or fails |
+
+```
+/admin watch user:@ben repo:* ci:both
+/admin watch user:@qa repo:shagan ci:success
+```
+
+Cancelled and skipped runs ping nobody. If someone watches the org and a repo
+with different `ci` choices, the repo's choice decides for that repo.
+Watching again replaces the `ci` choice (leaving it out means failures only).
+GitHub doesn't name the PR's author in a run, so a failed run on someone
+else's PR pings whoever pushed to it. Draft PRs, pushes, edits, labels, inline review
 comments and bot activity never notify watchers, and nobody is notified about
 their own actions. Unlinking someone removes their watches.
 

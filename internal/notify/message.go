@@ -111,6 +111,9 @@ func kindLabel(k githubhook.Kind) string {
 }
 
 func footerText(ev githubhook.Event) string {
+	if ev.CI != nil {
+		return ev.Name + " · " + ev.CI.Conclusion
+	}
 	if ev.Action == "" {
 		return ev.Name
 	}

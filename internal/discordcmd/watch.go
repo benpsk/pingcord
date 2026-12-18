@@ -12,8 +12,19 @@ import (
 
 var repoNameRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
 
+// ciLabels name each CI choice in the ci option's dropdown and in replies.
+var ciLabels = map[string]string{
+	store.CIFailure: "Failures only",
+	store.CISuccess: "Successes only",
+	store.CIBoth:    "Both",
+}
+
+// ciOrder is the order the CI choices are offered in.
+var ciOrder = []string{store.CIFailure, store.CISuccess, store.CIBoth}
+
 // watch makes someone a watcher: pinged for all activity in a repo, or in the
-// whole org, on top of the pings they get for being involved.
+// whole org, on top of the pings they get for being involved, and for the CI
+// run outcomes they chose (failures only unless ci says otherwise).
 func (h *Handler) watch(ctx context.Context, in *interaction, admin string, opts []option) string {
 	discordID := optionValue(opts, "user")
 	if discordID == "" {
@@ -21,6 +32,13 @@ func (h *Handler) watch(ctx context.Context, in *interaction, admin string, opts
 	}
 	if u, ok := in.Data.Resolved.Users[discordID]; ok && u.Bot {
 		return "That Discord account is a bot; watchers must be people."
+	}
+	ci := strings.TrimSpace(optionValue(opts, "ci"))
+	if ci == "" {
+		ci = store.CIFailure
+	}
+	if !store.ValidCI(ci) {
+		return fmt.Sprintf("Unknown ci `%s`; pick failure, success or both.", sanitize(ci))
 	}
 	repo, msg := h.repoOption(opts)
 	if msg != "" {
@@ -30,12 +48,12 @@ func (h *Handler) watch(ctx context.Context, in *interaction, admin string, opts
 		return msg
 	}
 
-	if err := h.store.SetWatch(ctx, store.Watch{DiscordID: discordID, Repo: repo, CreatedBy: admin}); err != nil {
+	if err := h.store.SetWatch(ctx, store.Watch{DiscordID: discordID, Repo: repo, CI: ci, CreatedBy: admin}); err != nil {
 		return h.internal(ctx, "watch", err)
 	}
-	where := scope(repo)
-	h.announce(fmt.Sprintf("👀 <@%s> set <@%s> to watch all activity in %s", admin, discordID, where))
-	return fmt.Sprintf("<@%s> now watches all activity in %s.", discordID, where)
+	where, what := scope(repo), strings.ToLower(ciLabels[ci])
+	h.announce(fmt.Sprintf("👀 <@%s> set <@%s> to watch all activity in %s (CI: %s)", admin, discordID, where, what))
+	return fmt.Sprintf("<@%s> now watches all activity in %s (CI: %s).", discordID, where, what)
 }
 
 func (h *Handler) unwatch(ctx context.Context, admin string, opts []option) string {
@@ -106,7 +124,8 @@ func scope(repo string) string {
 	return "`" + repo + "`"
 }
 
-// watcherLines renders "• <@id> all activity: org · api", one per user.
+// watcherLines renders "• <@id> all activity: org (CI: failures only) · api
+// (CI: both)", one per user.
 func watcherLines(watches []store.Watch) []string {
 	var (
 		order []string
@@ -120,7 +139,11 @@ func watcherLines(watches []store.Watch) []string {
 		if w.Repo != "" {
 			where = w.Repo
 		}
-		parts[w.DiscordID] = append(parts[w.DiscordID], where)
+		ci := w.CI
+		if ci == "" {
+			ci = store.CIFailure
+		}
+		parts[w.DiscordID] = append(parts[w.DiscordID], fmt.Sprintf("%s (CI: %s)", where, strings.ToLower(ciLabels[ci])))
 	}
 	lines := make([]string, len(order))
 	for i, id := range order {
