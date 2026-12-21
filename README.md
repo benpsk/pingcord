@@ -121,8 +121,8 @@ No GitHub Actions workflow is needed to send notifications.
    /admin unlinked
    /admin list
    /admin watch 234567890 *
-   /admin watch 234567890 api both
-   /admin unwatch 234567890 api
+   /admin watch 234567890 api,web both
+   /admin unwatch 234567890 api,web
    /admin ignore alice-dev
    /admin unignore alice-dev
    /admin unlink 234567890
@@ -271,7 +271,7 @@ change is posted to the channel as an audit line that doesn't ping anyone.
 | `/admin ignore github` | Never ping this GitHub user |
 | `/admin unignore github` | Undo `ignore` |
 | `/admin watch user repo [ci]` | Ping someone for all activity in a repo (`*` = the whole org), and for the CI outcomes in `ci` (see below) |
-| `/admin unwatch user repo` | Stop a watch (`*` = the org-wide one) |
+| `/admin unwatch user repo` | Stop selected watches (`*` = the org-wide one) |
 
 ### Watchers
 
@@ -280,12 +280,14 @@ to review, assigned, or their PR, issue or discussion gets a review or comment
 (see [Who gets pinged](#who-gets-pinged)). That needs no setup.
 
 A team lead may want to hear about everything, involved or not.
-In Discord, enter comma-separated names in `repo` (for example, `api,web,mobile`) to watch several repositories with the same CI setting. Search for a shared name and choose **All matching** when the list fits in autocomplete. This saves the listed repositories only. Future matches are excluded.
+Both `watch` and `unwatch` accept comma-separated names such as `api,web,mobile` (up to 25 repos and 1500 characters). On Telegram, omit spaces between names. Each batch applies together. If a selected watch is missing, nothing is removed. Use `*` alone for the org-wide watch.
+
+In Discord, search for a shared name and choose **All matching** when the selection fits in autocomplete. Only the listed repos are affected. For `unwatch`, select the user first to see their existing watches.
 
 `/admin watch` makes a linked user a **watcher**: pinged for **all activity**
 in one repo (`api` or `org/api`; it autocompletes from the org's repos) or,
 with repo `*`, in the whole org. `repo` is required so an org-wide watch is
-never created by accident. `/admin unwatch` puts them back to involved only.
+never created by accident. Other watches, including overlapping org-wide watches, remain active after `/admin unwatch`.
 
 | Mode | How | Pinged for |
 |---|---|---|

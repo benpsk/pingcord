@@ -24,7 +24,31 @@ func (h *Handler) autocomplete(ctx context.Context, in *interaction) []choice {
 	}
 
 	if field == "repo" {
-		return h.repoChoices(ctx, query, sub == "watch")
+		if sub == "unwatch" {
+			id := optionValue(opts, "user")
+			if id == "" {
+				return nil
+			}
+			watches, err := h.store.ListWatches(ctx)
+			if err != nil {
+				h.log.WarnContext(ctx, "autocomplete: listing watches failed", "error", err)
+				return nil
+			}
+			var repos []string
+			orgWide := false
+			for _, w := range watches {
+				if w.DiscordID != id {
+					continue
+				}
+				if w.Repo == "" {
+					orgWide = true
+				} else {
+					repos = append(repos, w.Repo)
+				}
+			}
+			return h.repositoryChoices(query, repos, orgWide)
+		}
+		return h.repositoryChoices(query, h.candidateRepos(ctx), true)
 	}
 	logins, err := h.candidateLogins(ctx, sub)
 	if err != nil {
@@ -116,14 +140,12 @@ func rankChoices(logins []string, query string) []choice {
 
 // Discord replaces the entire option when a choice is picked. Include
 // earlier selections in the value and keep each choice within 100 characters.
-func (h *Handler) repoChoices(ctx context.Context, query string, multi bool) []choice {
+func (h *Handler) repositoryChoices(query string, candidates []string, orgWide bool) []choice {
 	i := strings.LastIndex(query, ",") + 1
 	var prefix string
 	selected := map[string]bool{}
 	if i > 0 {
-		if !multi {
-			return nil
-		}
+
 		repos, msg := h.watchRepos(query[:i-1])
 		if msg != "" || repos[0] == "" {
 			return nil
@@ -134,16 +156,16 @@ func (h *Handler) repoChoices(ctx context.Context, query string, multi bool) []c
 		prefix = strings.Join(repos, ",") + ","
 	}
 	term := strings.TrimSpace(query[i:])
-	candidates := h.candidateRepos(ctx)
+
 	var available []string
 	for _, name := range candidates {
-		if !selected[strings.ToLower(name)] {
+		if len(selected) < 25 && !selected[strings.ToLower(name)] {
 			available = append(available, name)
 		}
 	}
 	choices := rankChoices(available, term)
 	var out []choice
-	if i == 0 && matchesOrgWide(term) {
+	if orgWide && i == 0 && matchesOrgWide(term) {
 		out = append(out, orgWideChoice)
 	}
 	var names []string
@@ -155,7 +177,7 @@ func (h *Handler) repoChoices(ctx context.Context, query string, multi bool) []c
 		}
 	}
 	// Never label a truncated result set as all matches.
-	if multi && term != "" && len(names) > 1 && len(names) < maxChoices {
+	if term != "" && len(names) > 1 && len(names) < maxChoices && len(selected)+len(names) <= 25 {
 		value := prefix + strings.Join(names, ",")
 		label := "All matching: " + strings.Join(names, ", ")
 		if len(value) <= 100 && len(label) <= 100 {

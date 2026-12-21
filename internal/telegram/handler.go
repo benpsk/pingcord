@@ -59,8 +59,9 @@ const help = `Admin commands (private chat only):
 /admin unlinked
 /admin ignore GITHUB_LOGIN
 /admin unignore GITHUB_LOGIN
-/admin watch TELEGRAM_USER_ID REPO_OR_* [failure|success|both]  (all activity; CI outcomes, default failure)
-/admin unwatch TELEGRAM_USER_ID REPO_OR_*
+/admin watch TELEGRAM_USER_ID REPOS_OR_* [failure|success|both]  (all activity; CI outcomes, default failure)
+/admin unwatch TELEGRAM_USER_ID REPOS_OR_*
+Separate repositories with commas and no spaces. * applies only to the org-wide watch.
 /whoami — show your user ID and this chat ID
 Start this bot before an admin links you. GitHub notifications arrive here privately.`
 

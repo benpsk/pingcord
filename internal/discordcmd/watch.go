@@ -67,19 +67,26 @@ func (h *Handler) unwatch(ctx context.Context, admin string, opts []option) stri
 	if discordID == "" {
 		return "Missing `user` option."
 	}
-	repo, msg := h.parseRepo(optionValue(opts, "repo"))
+	repos, msg := h.watchRepos(optionValue(opts, "repo"))
 	if msg != "" {
 		return msg
 	}
 
-	removed, err := h.store.RemoveWatch(ctx, discordID, repo)
+	removed, err := h.store.RemoveWatches(ctx, discordID, repos)
 	if errors.Is(err, store.ErrNotFound) {
-		return fmt.Sprintf("<@%s> isn't watching %s.", discordID, scope(repo))
+		if len(repos) > 1 {
+			return "At least one selected watch is missing. No watches were removed."
+		}
+		return fmt.Sprintf("<@%s> isn't watching %s.", discordID, scope(repos[0]))
 	}
 	if err != nil {
 		return h.internal(ctx, "unwatch", err)
 	}
-	where := scope(removed.Repo)
+	var scopes []string
+	for _, w := range removed {
+		scopes = append(scopes, scope(w.Repo))
+	}
+	where := strings.Join(scopes, ", ")
 	h.announce(fmt.Sprintf("🙈 <@%s> stopped <@%s> watching %s", admin, discordID, where))
 	return fmt.Sprintf("<@%s> no longer watches %s.", discordID, where)
 }

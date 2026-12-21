@@ -78,22 +78,36 @@ func (s *Store) SetWatches(ctx context.Context, watches []Watch) error {
 
 // RemoveWatch deletes one watch (repo "" is the org-wide one) and returns it.
 func (s *Store) RemoveWatch(ctx context.Context, discordID, repo string) (Watch, error) {
-	var removed Watch
+	removed, err := s.RemoveWatches(ctx, discordID, []string{repo})
+	if err != nil {
+		return Watch{}, err
+	}
+	return removed[0], nil
+}
+
+// RemoveWatches rolls back the entire selection if any watch is missing.
+func (s *Store) RemoveWatches(ctx context.Context, discordID string, repos []string) ([]Watch, error) {
+	var removed []Watch
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
-		w, err := scanWatch(tx.QueryRowContext(ctx,
-			`SELECT discord_id, repo, ci, created_by, created_at FROM watchers WHERE discord_id = ? AND repo = ?`,
-			discordID, repo))
-		if err != nil {
-			return err
+		for _, repo := range repos {
+			w, err := scanWatch(tx.QueryRowContext(ctx,
+				`SELECT discord_id, repo, ci, created_by, created_at FROM watchers WHERE discord_id = ? AND repo = ?`,
+				discordID, repo))
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx,
+				`DELETE FROM watchers WHERE discord_id = ? AND repo = ?`, discordID, repo); err != nil {
+				return fmt.Errorf("remove watch: %w", err)
+			}
+			removed = append(removed, w)
 		}
-		if _, err := tx.ExecContext(ctx,
-			`DELETE FROM watchers WHERE discord_id = ? AND repo = ?`, discordID, repo); err != nil {
-			return fmt.Errorf("remove watch: %w", err)
-		}
-		removed = w
 		return nil
 	})
-	return removed, err
+	if err != nil {
+		return nil, err
+	}
+	return removed, nil
 }
 
 // ListWatches returns every watch, ordered by user then repo (org-wide first).

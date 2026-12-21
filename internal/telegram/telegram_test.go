@@ -145,7 +145,7 @@ func TestWebhookAdminCommandsAndAuthorization(t *testing.T) {
 	if len(watches) != 1 || watches[0].Repo != "api" || watches[0].CI != "failure" {
 		t.Fatal(watches)
 	}
-	send(50, 123, "private", "webhook-secret", "/admin watch 123 api both")
+	send(50, 123, "private", "webhook-secret", "/admin watch 123 api,web both")
 	watches, _ = st.WatchersFor(ctx, "api")
 	if len(watches) != 1 || watches[0].CI != "both" {
 		t.Fatal(watches)
@@ -156,7 +156,7 @@ func TestWebhookAdminCommandsAndAuthorization(t *testing.T) {
 		t.Fatal("ignore missing")
 	}
 	send(7, 123, "private", "webhook-secret", "/admin unignore alice")
-	send(8, 123, "private", "webhook-secret", "/admin unwatch 123 api")
+	send(8, 123, "private", "webhook-secret", "/admin unwatch 123 api,web")
 	watches, _ = st.WatchersFor(ctx, "api")
 	if len(watches) != 0 {
 		t.Fatal(watches)

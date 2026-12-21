@@ -54,6 +54,24 @@ func (f *fakeStore) SetWatch(_ context.Context, w store.Watch) error {
 	return nil
 }
 
+func (f *fakeStore) RemoveWatches(ctx context.Context, id string, repos []string) ([]store.Watch, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	tmp := *f
+	tmp.watches = append([]store.Watch(nil), f.watches...)
+	var removed []store.Watch
+	for _, repo := range repos {
+		w, err := tmp.RemoveWatch(ctx, id, repo)
+		if err != nil {
+			return nil, err
+		}
+		removed = append(removed, w)
+	}
+	f.watches = tmp.watches
+	return removed, nil
+}
+
 func (f *fakeStore) RemoveWatch(_ context.Context, discordID, repo string) (store.Watch, error) {
 	for i, w := range f.watches {
 		if w.DiscordID == discordID && strings.EqualFold(w.Repo, repo) {
@@ -923,5 +941,24 @@ func TestWatchMultiple(t *testing.T) {
 		if w.CI != "both" {
 			t.Fatal(w)
 		}
+	}
+}
+
+func TestUnwatchMatchingUserRepos(t *testing.T) {
+	hs := linkedHarness(t)
+	hs.store.watches = []store.Watch{{DiscordID: userID, Repo: "sbop-api"}, {DiscordID: userID, Repo: "sbop-web"}, {DiscordID: "other", Repo: "sbop-tasks"}, {DiscordID: "other"}}
+	_, resp := hs.post(t, command(typeAutocomplete, adminID, guildID, "unwatch", "user", userID, "repo*", "sbop"))
+	choices := resp.Data.Choices
+	if len(choices) != 3 || choices[2].Value != "sbop-api,sbop-web" {
+		t.Fatal(choices)
+	}
+	code, resp := hs.post(t, adminCmd("unwatch", "user", userID, "repo", choices[2].Value+",SBOP-api"))
+	expectReply(t, code, resp, "sbop-api", "sbop-web")
+	if len(hs.store.watches) != 2 || len(hs.ann.sent) != 1 {
+		t.Fatal(hs.store.watches)
+	}
+	_, resp = hs.post(t, command(typeAutocomplete, adminID, guildID, "unwatch", "user", userID, "repo*", ""))
+	if len(resp.Data.Choices) != 0 {
+		t.Fatal(resp.Data.Choices)
 	}
 }

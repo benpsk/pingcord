@@ -236,3 +236,22 @@ func TestSetWatchesRollback(t *testing.T) {
 		t.Fatal(got, err)
 	}
 }
+
+func TestRemoveWatchesAtomic(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newTestStore(t)
+	for _, repo := range []string{"api", "web", ""} {
+		mustWatch(t, s, Watch{DiscordID: "100", Repo: repo, CreatedBy: "9"})
+	}
+	if _, err := s.RemoveWatches(ctx, "100", []string{"api", "missing"}); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+	removed, err := s.RemoveWatches(ctx, "100", []string{"API", "web"})
+	if err != nil || len(removed) != 2 {
+		t.Fatal(removed, err)
+	}
+	left, err := s.ListWatches(ctx)
+	if err != nil || len(left) != 1 || left[0].Repo != "" {
+		t.Fatal(left, err)
+	}
+}
