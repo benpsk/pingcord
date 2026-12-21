@@ -171,7 +171,7 @@ func TestHandlePingsEveryoneConcernedExceptActor(t *testing.T) {
 		t.Fatalf("sent %d messages, want 1", len(snd.sent))
 	}
 	msg := snd.sent[0]
-	wantContent := "<@100> — bob commented on your PR\n<@300> — you were mentioned\n<@400> — you were mentioned via @\u200bmy-org/qa"
+	wantContent := "<@100> — bob commented on your PR\n<@300> — bob mentioned you\n<@400> — bob mentioned you via @\u200bmy-org/qa"
 	if msg.Content != wantContent {
 		t.Errorf("Content =\n%s\nwant\n%s", msg.Content, wantContent)
 	}
@@ -198,7 +198,7 @@ func TestHandleGroupsReasonsPerPerson(t *testing.T) {
 	if _, err := n.Handle(context.Background(), ev); err != nil {
 		t.Fatal(err)
 	}
-	if got := snd.sent[0].Content; got != "<@300> — review requested · you were mentioned" {
+	if got := snd.sent[0].Content; got != "<@300> — bob requested your review and mentioned you" {
 		t.Errorf("Content = %q", got)
 	}
 }
@@ -213,7 +213,7 @@ func TestHandleTeamReviewRequest(t *testing.T) {
 	if _, err := n.Handle(context.Background(), ev); err != nil {
 		t.Fatal(err)
 	}
-	want := "<@200> — review requested via @\u200bmy-org/qa\n<@400> — review requested via @\u200bmy-org/qa"
+	want := "<@200> — alice requested your review via @\u200bmy-org/qa\n<@400> — alice requested your review via @\u200bmy-org/qa"
 	if got := snd.sent[0].Content; got != want {
 		t.Errorf("Content = %q, want %q", got, want)
 	}
@@ -280,7 +280,7 @@ func TestHandleDegradesGracefullyOnLookupErrors(t *testing.T) {
 	if _, err := n.Handle(context.Background(), ev); err != nil {
 		t.Fatalf("Handle should not fail on lookup errors: %v", err)
 	}
-	if len(snd.sent) != 1 || !strings.Contains(snd.sent[0].Content, "<@300> — you were mentioned") {
+	if len(snd.sent) != 1 || !strings.Contains(snd.sent[0].Content, "<@300> — bob mentioned you") {
 		t.Fatalf("partial results should still be sent: %+v", snd.sent)
 	}
 }
@@ -380,7 +380,7 @@ func newPR() githubhook.Event {
 	return githubhook.Event{
 		Name: "pull_request", Action: "opened", Repo: "my-org/api", Actor: bob,
 		Subject: githubhook.Subject{Kind: githubhook.KindPR, Number: 57, Title: "Fix rounding", Author: bob},
-		Watch:   githubhook.WatchActivity{Reason: "new PR"},
+		Watch:   githubhook.WatchActivity{Reason: "opened the PR"},
 	}
 }
 
@@ -391,7 +391,7 @@ func TestHandlePingsWatchers(t *testing.T) {
 	if _, err := n.Handle(context.Background(), newPR()); err != nil {
 		t.Fatal(err)
 	}
-	if len(snd.sent) != 1 || snd.sent[0].Content != "<@100> — new PR" {
+	if len(snd.sent) != 1 || snd.sent[0].Content != "<@100> — bob opened the PR" {
 		t.Fatalf("sent = %+v", snd.sent)
 	}
 	if !reflect.DeepEqual(st.repos, []string{"api"}) {
@@ -402,7 +402,7 @@ func TestHandlePingsWatchers(t *testing.T) {
 func TestHandleWatcherRepos(t *testing.T) {
 	review := newPR()
 	review.Name, review.Action = "pull_request_review", "submitted"
-	review.Watch = githubhook.WatchActivity{Reason: "new review"}
+	review.Watch = githubhook.WatchActivity{Reason: "submitted a review"}
 
 	tests := []struct {
 		name     string
@@ -414,7 +414,7 @@ func TestHandleWatcherRepos(t *testing.T) {
 			name:     "org-wide watch gets every watched event",
 			watchers: []store.Watcher{{DiscordID: "100", GitHubID: 1, GitHubLogin: "alice"}},
 			ev:       review,
-			want:     "<@100> — new review",
+			want:     "<@100> — bob submitted a review",
 		},
 		{
 			name: "org-wide and repo watch ping once",
@@ -423,7 +423,7 @@ func TestHandleWatcherRepos(t *testing.T) {
 				{DiscordID: "100", Repo: "api", GitHubID: 1, GitHubLogin: "alice"},
 			},
 			ev:   review,
-			want: "<@100> — new review",
+			want: "<@100> — bob submitted a review",
 		},
 		{
 			name:     "watching another repo",
@@ -455,16 +455,16 @@ func TestHandleWatcherRepos(t *testing.T) {
 	}
 }
 
-func TestHandleWatcherReasonCombinesWithDirectReason(t *testing.T) {
+func TestHandleWatcherReasonCombinesWithMention(t *testing.T) {
 	n, st, _, snd := setup()
 	st.watchers = []store.Watcher{{DiscordID: "300", GitHubID: 3, GitHubLogin: "carol"}}
 	ev := newPR()
-	ev.Targets = []githubhook.Target{{User: carol, Reason: githubhook.ReasonReviewRequested}}
+	ev.Mentions = mention.Result{Users: []string{"carol"}}
 
 	if _, err := n.Handle(context.Background(), ev); err != nil {
 		t.Fatal(err)
 	}
-	if got := snd.sent[0].Content; got != "<@300> — review requested · new PR" {
+	if got := snd.sent[0].Content; got != "<@300> — bob mentioned you and opened the PR" {
 		t.Fatalf("content = %q", got)
 	}
 }
@@ -695,8 +695,23 @@ func TestIssueAuthorAlsoMentioned(t *testing.T) {
 	if _, err := n.Handle(context.Background(), ev); err != nil {
 		t.Fatal(err)
 	}
-	want := "<@100> — bob commented on your issue · you were mentioned"
+	want := "<@100> — bob commented on your issue and mentioned you"
 	if len(snd.sent) != 1 || snd.sent[0].Content != want {
 		t.Fatalf("expected one notification %q, got %+v", want, snd.sent)
+	}
+}
+
+func TestIssueClosedNamesActorForWatcher(t *testing.T) {
+	n, st, _, snd := setup()
+	st.watchers = []store.Watcher{{DiscordID: "100", GitHubID: 1, GitHubLogin: "alice"}}
+	ev, err := githubhook.Parse("issues", []byte(`{"action":"closed","sender":{"id":2,"login":"paung29"},"repository":{"full_name":"my-org/api"},"issue":{"number":48,"title":"Housekeeping"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.Handle(context.Background(), ev); err != nil {
+		t.Fatal(err)
+	}
+	if len(snd.sent) != 1 || snd.sent[0].Content != "<@100> — paung29 closed the issue" {
+		t.Fatalf("sent = %+v", snd.sent)
 	}
 }

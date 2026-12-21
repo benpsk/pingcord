@@ -102,7 +102,7 @@ func TestTelegramServeDeliversGitHubNotifications(t *testing.T) {
 	}
 	for _, id := range []string{"456", "789"} {
 		messages := notifications[id]
-		if len(messages) != 1 || !strings.Contains(messages[0], "Add login") || !strings.Contains(messages[0], "You: new PR") || strings.Contains(messages[0], "tg://user") {
+		if len(messages) != 1 || !strings.Contains(messages[0], "Add login") || !strings.HasPrefix(messages[0], "You: bob opened the PR") || strings.Contains(messages[0], "tg://user") {
 			t.Errorf("private notification for %s: %v", id, messages)
 		}
 	}

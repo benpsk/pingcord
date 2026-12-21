@@ -132,3 +132,28 @@ func TestBuildMessageWithoutActorOrExcerpt(t *testing.T) {
 		t.Fatalf("footer = %q", msg.Embeds[0].Footer.Text)
 	}
 }
+
+func TestDirectNotificationWording(t *testing.T) {
+	for _, tt := range []struct {
+		reason githubhook.Reason
+		want   string
+	}{
+		{githubhook.ReasonAssigned, "assigned you"},
+		{githubhook.ReasonMentioned, "mentioned you"},
+		{githubhook.ReasonReviewRequested, "requested your review"},
+		{githubhook.ReasonApproved, "approved your PR"},
+		{githubhook.ReasonChangesRequested, "requested changes on your PR"},
+		{githubhook.ReasonCommentOnPR, "commented on your PR"},
+		{githubhook.ReasonCommentOnIssue, "commented on your issue"},
+		{githubhook.ReasonCommentOnDiscussion, "commented on your discussion"},
+	} {
+		recipients := []recipient{{discordID: "100", reasons: []string{string(tt.reason)}}}
+		for actor, name := range map[string]string{"bob": "bob", "": "Someone"} {
+			ev := githubhook.Event{Actor: githubhook.User{Login: actor}}
+			got := buildMessage(ev, recipients, fixedNow).Content
+			if want := "<@100> — " + name + " " + tt.want; got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		}
+	}
+}

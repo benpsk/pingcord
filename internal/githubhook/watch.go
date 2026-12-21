@@ -23,29 +23,31 @@ func watchActivity(name string, p *ghPayload) WatchActivity {
 	at := func(reason string) WatchActivity { return WatchActivity{Reason: reason} }
 
 	switch name + "." + p.Action {
-	case "pull_request.opened", "pull_request.ready_for_review":
-		return at("new PR")
+	case "pull_request.opened":
+		return at("opened the PR")
+	case "pull_request.ready_for_review":
+		return at("marked the PR ready for review")
 	case "pull_request.closed":
 		if p.PullRequest != nil && p.PullRequest.Merged {
-			return at("PR merged")
+			return at("merged the PR")
 		}
-		return at("PR closed")
+		return at("closed the PR")
 	case "pull_request.reopened":
-		return at("PR reopened")
+		return at("reopened the PR")
 	case "pull_request_review.submitted":
-		return at("new review")
+		return at("submitted a review")
 	case "issue_comment.created", "discussion_comment.created":
-		return at("new comment")
+		return at("posted a comment")
 	case "issues.opened":
-		return at("new issue")
+		return at("opened the issue")
 	case "issues.closed":
-		return at("issue closed")
+		return at("closed the issue")
 	case "issues.reopened":
-		return at("issue reopened")
+		return at("reopened the issue")
 	case "discussion.created":
-		return at("new discussion")
+		return at("started the discussion")
 	case "release.published":
-		return at("release published")
+		return at("published the release")
 	}
 	return WatchActivity{}
 }

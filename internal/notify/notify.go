@@ -169,7 +169,7 @@ func (n *Notifier) candidates(ctx context.Context, ev githubhook.Event) ([]candi
 	var out []candidate
 	for _, t := range ev.Targets {
 		if t.Team == "" {
-			out = append(out, candidate{id: t.User.ID, login: t.User.Login, isBot: t.User.IsBot, reason: targetReason(ev.Actor.Login, t.Reason), self: t.Self})
+			out = append(out, candidate{id: t.User.ID, login: t.User.Login, isBot: t.User.IsBot, reason: string(t.Reason), self: t.Self})
 			continue
 		}
 		members, err := n.teamCandidates(ctx, t.Team, string(t.Reason)+" via @\u200b"+t.Team)
@@ -206,19 +206,6 @@ func (n *Notifier) candidates(ctx context.Context, ev githubhook.Event) ([]candi
 		return nil, err
 	}
 	return append(out, watchers...), nil
-}
-
-func targetReason(actor string, reason githubhook.Reason) string {
-	switch reason {
-	case githubhook.ReasonCommentOnIssue, githubhook.ReasonCommentOnPR, githubhook.ReasonCommentOnDiscussion,
-		githubhook.ReasonApproved, githubhook.ReasonChangesRequested:
-		if actor == "" {
-			actor = "Someone"
-		}
-		return actor + " " + string(reason)
-	default:
-		return string(reason)
-	}
 }
 
 // watcherCandidates returns everyone watching the org or this repo, once

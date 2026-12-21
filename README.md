@@ -11,8 +11,8 @@ The team lead can still watch everything, and everyone else is only pinged when
 they're needed.
 
 ```
-@carol review requested
-@dave  mentioned via @acme/backend
+@carol — bob commented on your PR and mentioned you
+@dave — bob mentioned you via @acme/backend
 ┌──────────────────────────────────────────────────┐
 │ bob                                              │
 │ [acme/api] PR #42: Add login flow                │

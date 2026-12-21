@@ -40,11 +40,11 @@ type Subject struct {
 // Reason explains why a recipient is pinged.
 type Reason string
 
-// Reasons, worded to be shown next to the pinged user.
+// Reasons follow the actor’s login, except for standalone CI outcomes.
 const (
-	ReasonMentioned           Reason = "you were mentioned"
-	ReasonReviewRequested     Reason = "review requested"
-	ReasonAssigned            Reason = "you were assigned"
+	ReasonMentioned           Reason = "mentioned you"
+	ReasonReviewRequested     Reason = "requested your review"
+	ReasonAssigned            Reason = "assigned you"
 	ReasonApproved            Reason = "approved your PR"
 	ReasonChangesRequested    Reason = "requested changes on your PR"
 	ReasonCommentOnPR         Reason = "commented on your PR"

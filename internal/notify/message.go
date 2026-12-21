@@ -38,7 +38,7 @@ var kindLabels = map[githubhook.Kind]string{
 // buildMessage renders one Discord message: content holds one line per
 // recipient (the only pings), the embed holds the context.
 func buildMessage(ev githubhook.Event, recipients []recipient, now time.Time) discord.Message {
-	content, allowed := renderContent(recipients)
+	content, allowed := renderContent(ev, recipients)
 
 	embed := discord.Embed{
 		Title:       embedTitle(ev),
@@ -62,17 +62,25 @@ func buildMessage(ev githubhook.Event, recipients []recipient, now time.Time) di
 	}
 }
 
-// renderContent writes "<@id> — reason · reason" lines within Discord's content
+// renderContent writes "<@id> — actor action" lines within Discord's content
 // and allowed-mentions limits. Only users whose line fits are allowed to be
 // pinged; the rest are summarized.
-func renderContent(recipients []recipient) (string, []string) {
+func renderContent(ev githubhook.Event, recipients []recipient) (string, []string) {
 	var (
 		b       strings.Builder
 		allowed []string
 		runes   int
 	)
+	// CI outcomes describe the run, not an action by the webhook sender.
+	prefix := ""
+	if ev.CI == nil {
+		prefix = ev.Actor.Login + " "
+		if ev.Actor.Login == "" {
+			prefix = "Someone "
+		}
+	}
 	for i, r := range recipients {
-		line := fmt.Sprintf("<@%s> — %s", r.discordID, strings.Join(r.reasons, " · "))
+		line := fmt.Sprintf("<@%s> — %s", r.discordID, prefix+strings.Join(r.reasons, " and "))
 		lineRunes := utf8.RuneCountInString(line) + 1
 		if len(allowed) == maxAllowedUsers || runes+lineRunes > maxContentRunes-moreLineReserve {
 			fmt.Fprintf(&b, "\n…and %d more", len(recipients)-i)
