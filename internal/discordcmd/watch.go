@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/benpsk/pingcord/internal/store"
@@ -179,9 +180,12 @@ func watcherLines(watches []store.Watch) []string {
 		}
 		parts[w.DiscordID] = append(parts[w.DiscordID], fmt.Sprintf("%s (CI: %s)", where, strings.ToLower(ciLabels[ci])))
 	}
-	lines := make([]string, len(order))
-	for i, id := range order {
-		lines[i] = fmt.Sprintf("• <@%s> all activity: %s", id, strings.Join(parts[id], " · "))
+	var lines []string
+	for _, id := range order {
+		// Repeat the owner on continuation lines so long watch lists can span pages.
+		for group := range slices.Chunk(parts[id], 10) {
+			lines = append(lines, fmt.Sprintf("• <@%s> all activity: %s", id, strings.Join(group, " · ")))
+		}
 	}
 	return lines
 }

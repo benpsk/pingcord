@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -47,15 +48,23 @@ func (h *Handler) Execute(ctx context.Context, caller, sub string, values map[st
 }
 
 func (h *Handler) execute(ctx context.Context, in *interaction, admin, sub string, opts []option) string {
+	page := 1
+	if raw := optionValue(opts, "page"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			return "Page must be a positive integer."
+		}
+		page = n
+	}
 	switch sub {
 	case "link":
 		return h.link(ctx, in, admin, opts)
 	case "unlink":
 		return h.unlink(ctx, admin, optionValue(opts, "user"))
 	case "list":
-		return h.list(ctx)
+		return h.list(ctx, page)
 	case "unlinked":
-		return h.unlinked(ctx)
+		return h.unlinked(ctx, page)
 	case "ignore":
 		return h.ignore(ctx, admin, optionValue(opts, "github"))
 	case "unignore":
@@ -117,7 +126,7 @@ func (h *Handler) unlink(ctx context.Context, admin, discordID string) string {
 	return fmt.Sprintf("Unlinked `%s` from <@%s>.", l.GitHubLogin, discordID)
 }
 
-func (h *Handler) list(ctx context.Context) string {
+func (h *Handler) list(ctx context.Context, page int) string {
 	links, err := h.store.ListLinks(ctx)
 	if err != nil {
 		return h.internal(ctx, "list", err)
@@ -136,10 +145,10 @@ func (h *Handler) list(ctx context.Context) string {
 	if len(watches) > 0 {
 		lines = append(append(lines, "", "**Watchers**"), watcherLines(watches)...)
 	}
-	return bulleted(fmt.Sprintf("**Links (%d)**", len(links)), lines)
+	return bulleted(fmt.Sprintf("**Links (%d)**", len(links)), lines, page)
 }
 
-func (h *Handler) unlinked(ctx context.Context) string {
+func (h *Handler) unlinked(ctx context.Context, page int) string {
 	members, err := h.dir.OrgMembers(ctx)
 	if err != nil {
 		return h.internal(ctx, "list org members", err)
@@ -169,7 +178,7 @@ func (h *Handler) unlinked(ctx context.Context) string {
 	if len(lines) == 0 {
 		return fmt.Sprintf("Everyone in %s is linked (or ignored). 🎉", h.cfg.Org)
 	}
-	return bulleted(fmt.Sprintf("**%s members without a link (%d)**", h.cfg.Org, len(lines)), lines)
+	return bulleted(fmt.Sprintf("**%s members without a link (%d)**", h.cfg.Org, len(lines)), lines, page)
 }
 
 func (h *Handler) ignore(ctx context.Context, admin, login string) string {
@@ -247,22 +256,35 @@ func optionValue(opts []option, name string) string {
 	return strings.TrimSpace(opts[i].stringValue())
 }
 
-// bulleted joins lines under a header, truncating to Discord's limit.
-func bulleted(header string, lines []string) string {
+// bulleted packs complete lines into pages, reserving room for navigation.
+func bulleted(header string, lines []string, page int) string {
+	limit := maxReplyRunes - utf8.RuneCountInString(header) - 80
+	var pages []string
 	var b strings.Builder
-	b.WriteString(header)
-	runes := utf8.RuneCountInString(header)
-	for i, line := range lines {
+	size := 0
+	for _, line := range lines {
 		n := utf8.RuneCountInString(line) + 1
-		if runes+n > maxReplyRunes-30 {
-			fmt.Fprintf(&b, "\n…and %d more", len(lines)-i)
-			break
+		if size+n > limit && size > 0 {
+			pages = append(pages, b.String())
+			b.Reset()
+			size = 0
 		}
 		b.WriteByte('\n')
 		b.WriteString(line)
-		runes += n
+		size += n
 	}
-	return b.String()
+	pages = append(pages, b.String())
+	if page > len(pages) {
+		return fmt.Sprintf("Page %d does not exist. Choose a page from 1 to %d.", page, len(pages))
+	}
+	reply := header + pages[page-1]
+	if len(pages) > 1 {
+		reply += fmt.Sprintf("\nPage %d of %d", page, len(pages))
+		if page < len(pages) {
+			reply += fmt.Sprintf(" · Use page %d for more.", page+1)
+		}
+	}
+	return reply
 }
 
 // sanitize makes arbitrary input safe to echo inside inline code.

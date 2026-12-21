@@ -478,7 +478,7 @@ func TestList(t *testing.T) {
 	expectReply(t, code, resp, "Links (1)", "`Alice` → <@"+userID+">")
 }
 
-func TestListIsTruncatedToDiscordLimit(t *testing.T) {
+func TestListPaginatesWithinDiscordLimit(t *testing.T) {
 	hs := newHarness(t)
 	for i := range 200 {
 		hs.store.links = append(hs.store.links, store.Link{GitHubID: int64(i + 1), GitHubLogin: fmt.Sprintf("user-number-%03d", i), DiscordID: fmt.Sprintf("1%017d", i)})

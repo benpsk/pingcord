@@ -65,6 +65,7 @@ func commands() []commandDef {
 	sub := func(name, desc string, opts ...commandOption) commandOption {
 		return commandOption{Type: optSubcommand, Name: name, Description: desc, Options: opts}
 	}
+	page := commandOption{Type: optString, Name: "page", Description: "Page number (starts at 1)"}
 	return []commandDef{{
 		Name:                     adminCommand,
 		Description:              "Manage pingcord GitHub ↔ Discord links",
@@ -72,8 +73,8 @@ func commands() []commandDef {
 		Options: []commandOption{
 			sub("link", "Link a Discord user to a GitHub account", userOpt(), githubOpt("GitHub username")),
 			sub("unlink", "Remove a Discord user's link", userOpt()),
-			sub("list", "Show all links"),
-			sub("unlinked", "Org members who don't have a link yet"),
+			sub("list", "Show links and watches", page),
+			sub("unlinked", "Org members without a link, excluding ignored users", page),
 			sub("ignore", "Never ping a GitHub user", githubOpt("GitHub username to ignore")),
 			sub("unignore", "Allow pinging an ignored GitHub user again", githubOpt("Ignored GitHub username")),
 			sub("watch", "Ping someone for all activity in a repo or the whole org", userOpt(), repoOpt(), ciOpt()),

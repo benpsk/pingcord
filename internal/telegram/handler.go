@@ -55,8 +55,8 @@ type update struct {
 const help = `Admin commands (private chat only):
 /admin link TELEGRAM_USER_ID GITHUB_LOGIN
 /admin unlink TELEGRAM_USER_ID
-/admin list
-/admin unlinked
+/admin list [PAGE]
+/admin unlinked [PAGE]
 /admin ignore GITHUB_LOGIN
 /admin unignore GITHUB_LOGIN
 /admin watch TELEGRAM_USER_ID REPOS_OR_* [failure|success|both]  (all activity; CI outcomes, default failure)
@@ -145,7 +145,7 @@ func parseAdmin(args []string) (string, map[string]string, bool) {
 		return "", nil, false
 	}
 	fields := map[string][]string{
-		"link": {"user", "github"}, "unlink": {"user"}, "list": {}, "unlinked": {},
+		"link": {"user", "github"}, "unlink": {"user"}, "list": {"page?"}, "unlinked": {"page?"},
 		"ignore": {"github"}, "unignore": {"github"}, "watch": {"user", "repo", "ci?"}, "unwatch": {"user", "repo"},
 	}
 	names, ok := fields[args[0]]
@@ -167,7 +167,7 @@ func parseAdmin(args []string) (string, map[string]string, bool) {
 	values := map[string]string{}
 	for i, name := range names {
 		value := args[i+1]
-		if name == "user" {
+		if name == "user" || name == "page" {
 			if id, err := strconv.ParseInt(value, 10, 64); err != nil || id <= 0 || strconv.FormatInt(id, 10) != value {
 				return "", nil, false
 			}
