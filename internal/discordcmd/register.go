@@ -65,6 +65,8 @@ func commands() []commandDef {
 	sub := func(name, desc string, opts ...commandOption) commandOption {
 		return commandOption{Type: optSubcommand, Name: name, Description: desc, Options: opts}
 	}
+	watchRepo := repoOpt()
+	watchRepo.Description = "Repositories separated by commas, or * for the whole org"
 	return []commandDef{{
 		Name:                     adminCommand,
 		Description:              "Manage pingcord GitHub ↔ Discord links",
@@ -76,7 +78,7 @@ func commands() []commandDef {
 			sub("unlinked", "Org members who don't have a link yet"),
 			sub("ignore", "Never ping a GitHub user", githubOpt("GitHub username to ignore")),
 			sub("unignore", "Allow pinging an ignored GitHub user again", githubOpt("Ignored GitHub username")),
-			sub("watch", "Ping someone for all activity in a repo or the whole org", userOpt(), repoOpt(), ciOpt()),
+			sub("watch", "Ping someone for all activity in a repo or the whole org", userOpt(), watchRepo, ciOpt()),
 			sub("unwatch", "Stop a watch (repo * is the org-wide one)", userOpt(), repoOpt()),
 		},
 	}}

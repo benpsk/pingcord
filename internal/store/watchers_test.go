@@ -225,3 +225,14 @@ func TestCIChoices(t *testing.T) {
 		}
 	}
 }
+
+func TestSetWatchesRollback(t *testing.T) {
+	s, _ := newTestStore(t)
+	ctx := context.Background()
+	if err := s.SetWatches(ctx, []Watch{{DiscordID: "1", Repo: "api", CreatedBy: "9"}, {}}); err == nil {
+		t.Fatal("accepted invalid watch")
+	}
+	if got, err := s.ListWatches(ctx); err != nil || len(got) != 0 {
+		t.Fatal(got, err)
+	}
+}

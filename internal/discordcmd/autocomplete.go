@@ -24,7 +24,7 @@ func (h *Handler) autocomplete(ctx context.Context, in *interaction) []choice {
 	}
 
 	if field == "repo" {
-		return h.repoChoices(ctx, query)
+		return h.repoChoices(ctx, query, sub == "watch")
 	}
 	logins, err := h.candidateLogins(ctx, sub)
 	if err != nil {
@@ -37,18 +37,6 @@ func (h *Handler) autocomplete(ctx context.Context, in *interaction) []choice {
 // orgWideChoice is offered first for the repo option while the query could
 // still mean it (empty, "*", or the start of "whole org" or "org").
 var orgWideChoice = choice{Name: "* (whole org)", Value: orgWideRepo}
-
-func (h *Handler) repoChoices(ctx context.Context, query string) []choice {
-	repos := rankChoices(h.candidateRepos(ctx), query)
-	if !matchesOrgWide(query) {
-		return repos
-	}
-	out := append([]choice{orgWideChoice}, repos...)
-	if len(out) > maxChoices {
-		out = out[:maxChoices]
-	}
-	return out
-}
 
 func matchesOrgWide(query string) bool {
 	return query == "" || query == orgWideRepo ||
@@ -124,4 +112,55 @@ func rankChoices(logins []string, query string) []choice {
 		all = all[:maxChoices]
 	}
 	return all
+}
+
+// Discord replaces the entire option when a choice is picked. Include
+// earlier selections in the value and keep each choice within 100 characters.
+func (h *Handler) repoChoices(ctx context.Context, query string, multi bool) []choice {
+	i := strings.LastIndex(query, ",") + 1
+	var prefix string
+	selected := map[string]bool{}
+	if i > 0 {
+		if !multi {
+			return nil
+		}
+		repos, msg := h.watchRepos(query[:i-1])
+		if msg != "" || repos[0] == "" {
+			return nil
+		}
+		for _, repo := range repos {
+			selected[strings.ToLower(repo)] = true
+		}
+		prefix = strings.Join(repos, ",") + ","
+	}
+	term := strings.TrimSpace(query[i:])
+	candidates := h.candidateRepos(ctx)
+	var available []string
+	for _, name := range candidates {
+		if !selected[strings.ToLower(name)] {
+			available = append(available, name)
+		}
+	}
+	choices := rankChoices(available, term)
+	var out []choice
+	if i == 0 && matchesOrgWide(term) {
+		out = append(out, orgWideChoice)
+	}
+	var names []string
+	for _, c := range choices {
+		names = append(names, c.Value)
+		c.Value = prefix + c.Value
+		if len(c.Value) <= 100 {
+			out = append(out, c)
+		}
+	}
+	// Never label a truncated result set as all matches.
+	if multi && term != "" && len(names) > 1 && len(names) < maxChoices {
+		value := prefix + strings.Join(names, ",")
+		label := "All matching: " + strings.Join(names, ", ")
+		if len(value) <= 100 && len(label) <= 100 {
+			out = append(out, choice{Name: label, Value: value})
+		}
+	}
+	return out[:min(len(out), maxChoices)]
 }

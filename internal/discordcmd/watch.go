@@ -40,7 +40,7 @@ func (h *Handler) watch(ctx context.Context, in *interaction, admin string, opts
 	if !store.ValidCI(ci) {
 		return fmt.Sprintf("Unknown ci `%s`; pick failure, success or both.", sanitize(ci))
 	}
-	repo, msg := h.repoOption(opts)
+	repos, msg := h.watchRepos(optionValue(opts, "repo"))
 	if msg != "" {
 		return msg
 	}
@@ -48,10 +48,16 @@ func (h *Handler) watch(ctx context.Context, in *interaction, admin string, opts
 		return msg
 	}
 
-	if err := h.store.SetWatch(ctx, store.Watch{DiscordID: discordID, Repo: repo, CI: ci, CreatedBy: admin}); err != nil {
+	var watches []store.Watch
+	var scopes []string
+	for _, repo := range repos {
+		watches = append(watches, store.Watch{DiscordID: discordID, Repo: repo, CI: ci, CreatedBy: admin})
+		scopes = append(scopes, scope(repo))
+	}
+	if err := h.store.SetWatches(ctx, watches); err != nil {
 		return h.internal(ctx, "watch", err)
 	}
-	where, what := scope(repo), strings.ToLower(ciLabels[ci])
+	where, what := strings.Join(scopes, ", "), strings.ToLower(ciLabels[ci])
 	h.announce(fmt.Sprintf("👀 <@%s> set <@%s> to watch all activity in %s (CI: %s)", admin, discordID, where, what))
 	return fmt.Sprintf("<@%s> now watches all activity in %s (CI: %s).", discordID, where, what)
 }
@@ -61,7 +67,7 @@ func (h *Handler) unwatch(ctx context.Context, admin string, opts []option) stri
 	if discordID == "" {
 		return "Missing `user` option."
 	}
-	repo, msg := h.repoOption(opts)
+	repo, msg := h.parseRepo(optionValue(opts, "repo"))
 	if msg != "" {
 		return msg
 	}
@@ -82,10 +88,31 @@ func (h *Handler) unwatch(ctx context.Context, admin string, opts []option) stri
 // as an empty repo.
 const orgWideRepo = "*"
 
-// repoOption reads the required repo ("api", "org/api", or "*" for the whole
-// org, returned as ""). On failure it returns the reply to show instead.
-func (h *Handler) repoOption(opts []option) (string, string) {
-	repo := strings.TrimSpace(optionValue(opts, "repo"))
+func (h *Handler) watchRepos(raw string) ([]string, string) {
+	var repos []string
+	seen := map[string]bool{}
+	for part := range strings.SplitSeq(raw, ",") {
+		repo, msg := h.parseRepo(part)
+		if msg != "" {
+			return nil, msg
+		}
+		if repo == "" && strings.Contains(raw, ",") {
+			return nil, "Use `*` by itself for the whole org."
+		}
+		key := strings.ToLower(repo)
+		if !seen[key] {
+			repos = append(repos, repo)
+			seen[key] = true
+		}
+	}
+	if len(repos) > 25 || len(strings.Join(repos, ",")) > 1500 {
+		return nil, "Split this selection into smaller groups (up to 25 repositories and 1500 characters)."
+	}
+	return repos, ""
+}
+
+func (h *Handler) parseRepo(raw string) (string, string) {
+	repo := strings.TrimSpace(raw)
 	switch repo {
 	case orgWideRepo:
 		return "", ""

@@ -49,22 +49,31 @@ type Watcher struct {
 // SetWatch creates a watch, or replaces the CI choice and creator of an
 // existing one for the same user and repo.
 func (s *Store) SetWatch(ctx context.Context, w Watch) error {
-	if w.CI == "" {
-		w.CI = CIFailure
-	}
-	if w.DiscordID == "" || w.CreatedBy == "" || !ValidCI(w.CI) {
-		return errors.New("set watch: discord id, creator and a valid CI choice are required")
-	}
-	_, err := s.db.ExecContext(ctx, `
+	return s.SetWatches(ctx, []Watch{w})
+}
+
+// SetWatches applies the entire selection atomically.
+func (s *Store) SetWatches(ctx context.Context, watches []Watch) error {
+	return s.inTx(ctx, func(tx *sql.Tx) error {
+		for _, w := range watches {
+			if w.CI == "" {
+				w.CI = CIFailure
+			}
+			if w.DiscordID == "" || w.CreatedBy == "" || !ValidCI(w.CI) {
+				return errors.New("set watch: discord id, creator and a valid CI choice are required")
+			}
+			_, err := tx.ExecContext(ctx, `
 		INSERT INTO watchers (discord_id, repo, ci, created_by, created_at) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (discord_id, repo) DO UPDATE SET
 			ci         = excluded.ci,
 			created_by = excluded.created_by`,
-		w.DiscordID, w.Repo, w.CI, w.CreatedBy, s.timestamp())
-	if err != nil {
-		return fmt.Errorf("set watch: %w", err)
-	}
-	return nil
+				w.DiscordID, w.Repo, w.CI, w.CreatedBy, s.timestamp())
+			if err != nil {
+				return fmt.Errorf("set watch: %w", err)
+			}
+		}
+		return nil
+	})
 }
 
 // RemoveWatch deletes one watch (repo "" is the org-wide one) and returns it.

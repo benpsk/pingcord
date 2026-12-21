@@ -280,6 +280,8 @@ to review, assigned, or their PR, issue or discussion gets a review or comment
 (see [Who gets pinged](#who-gets-pinged)). That needs no setup.
 
 A team lead may want to hear about everything, involved or not.
+In Discord, enter comma-separated names in `repo` (for example, `api,web,mobile`) to watch several repositories with the same CI setting. Search for a shared name and choose **All matching** when the list fits in autocomplete. This saves the listed repositories only. Future matches are excluded.
+
 `/admin watch` makes a linked user a **watcher**: pinged for **all activity**
 in one repo (`api` or `org/api`; it autocompletes from the org's repos) or,
 with repo `*`, in the whole org. `repo` is required so an org-wide watch is

@@ -814,7 +814,7 @@ func TestAutocompleteRepos(t *testing.T) {
 	for _, c := range resp.Data.Choices {
 		got = append(got, c.Value)
 	}
-	if strings.Join(got, ",") != "api,web-api" {
+	if strings.Join(got, "|") != "api|web-api|api,web-api" {
 		t.Fatalf("choices = %v", got)
 	}
 }
@@ -886,5 +886,42 @@ func TestAutocompleteReposFallsBackToSeenReposWhenGitHubFails(t *testing.T) {
 
 	if got := repoChoices(t, hs, "a"); strings.Join(got, ",") != "api" {
 		t.Fatalf("choices = %v", got)
+	}
+}
+
+func (f *fakeStore) SetWatches(ctx context.Context, watches []store.Watch) error {
+	for _, w := range watches {
+		if err := f.SetWatch(ctx, w); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func TestWatchMultiple(t *testing.T) {
+	hs := linkedHarness(t)
+	hs.dir.repos = []string{"sbop-platform", "sbop-tasks", "sbop-mobile", "sbop-design", "other"}
+	got := repoChoices(t, hs, "sbop")
+	if len(got) != 5 || got[4] != strings.Join(hs.dir.repos[:4], ",") {
+		t.Fatal(got)
+	}
+	if next := repoChoices(t, hs, "my-org/SBOP-tasks, sbop-m"); len(next) != 1 || next[0] != "sbop-tasks,sbop-mobile" {
+		t.Fatal(next)
+	}
+	for _, bad := range []string{"api,*", "api,other-org/web", "api,"} {
+		hs.post(t, adminCmd("watch", "user", userID, "repo", bad))
+		if len(hs.store.watches) != 0 {
+			t.Fatal(bad)
+		}
+	}
+	code, resp := hs.post(t, adminCmd("watch", "user", userID, "repo", got[4]+", SBOP-tasks", "ci", "both"))
+	expectReply(t, code, resp, "sbop-platform", "sbop-design")
+	if len(hs.store.watches) != 4 || len(hs.ann.sent) != 1 {
+		t.Fatal(hs.store.watches)
+	}
+	for _, w := range hs.store.watches {
+		if w.CI != "both" {
+			t.Fatal(w)
+		}
 	}
 }
