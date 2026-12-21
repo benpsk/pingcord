@@ -171,7 +171,7 @@ func TestHandlePingsEveryoneConcernedExceptActor(t *testing.T) {
 		t.Fatalf("sent %d messages, want 1", len(snd.sent))
 	}
 	msg := snd.sent[0]
-	wantContent := "<@100> commented on your PR\n<@300> mentioned\n<@400> mentioned via @\u200bmy-org/qa"
+	wantContent := "<@100> — bob commented on your PR\n<@300> — you were mentioned\n<@400> — you were mentioned via @\u200bmy-org/qa"
 	if msg.Content != wantContent {
 		t.Errorf("Content =\n%s\nwant\n%s", msg.Content, wantContent)
 	}
@@ -198,7 +198,7 @@ func TestHandleGroupsReasonsPerPerson(t *testing.T) {
 	if _, err := n.Handle(context.Background(), ev); err != nil {
 		t.Fatal(err)
 	}
-	if got := snd.sent[0].Content; got != "<@300> review requested, mentioned" {
+	if got := snd.sent[0].Content; got != "<@300> — review requested · you were mentioned" {
 		t.Errorf("Content = %q", got)
 	}
 }
@@ -213,7 +213,7 @@ func TestHandleTeamReviewRequest(t *testing.T) {
 	if _, err := n.Handle(context.Background(), ev); err != nil {
 		t.Fatal(err)
 	}
-	want := "<@200> review requested via @\u200bmy-org/qa\n<@400> review requested via @\u200bmy-org/qa"
+	want := "<@200> — review requested via @\u200bmy-org/qa\n<@400> — review requested via @\u200bmy-org/qa"
 	if got := snd.sent[0].Content; got != want {
 		t.Errorf("Content = %q, want %q", got, want)
 	}
@@ -280,7 +280,7 @@ func TestHandleDegradesGracefullyOnLookupErrors(t *testing.T) {
 	if _, err := n.Handle(context.Background(), ev); err != nil {
 		t.Fatalf("Handle should not fail on lookup errors: %v", err)
 	}
-	if len(snd.sent) != 1 || !strings.Contains(snd.sent[0].Content, "<@300> mentioned") {
+	if len(snd.sent) != 1 || !strings.Contains(snd.sent[0].Content, "<@300> — you were mentioned") {
 		t.Fatalf("partial results should still be sent: %+v", snd.sent)
 	}
 }
@@ -391,7 +391,7 @@ func TestHandlePingsWatchers(t *testing.T) {
 	if _, err := n.Handle(context.Background(), newPR()); err != nil {
 		t.Fatal(err)
 	}
-	if len(snd.sent) != 1 || snd.sent[0].Content != "<@100> new PR" {
+	if len(snd.sent) != 1 || snd.sent[0].Content != "<@100> — new PR" {
 		t.Fatalf("sent = %+v", snd.sent)
 	}
 	if !reflect.DeepEqual(st.repos, []string{"api"}) {
@@ -414,7 +414,7 @@ func TestHandleWatcherRepos(t *testing.T) {
 			name:     "org-wide watch gets every watched event",
 			watchers: []store.Watcher{{DiscordID: "100", GitHubID: 1, GitHubLogin: "alice"}},
 			ev:       review,
-			want:     "<@100> new review",
+			want:     "<@100> — new review",
 		},
 		{
 			name: "org-wide and repo watch ping once",
@@ -423,7 +423,7 @@ func TestHandleWatcherRepos(t *testing.T) {
 				{DiscordID: "100", Repo: "api", GitHubID: 1, GitHubLogin: "alice"},
 			},
 			ev:   review,
-			want: "<@100> new review",
+			want: "<@100> — new review",
 		},
 		{
 			name:     "watching another repo",
@@ -464,7 +464,7 @@ func TestHandleWatcherReasonCombinesWithDirectReason(t *testing.T) {
 	if _, err := n.Handle(context.Background(), ev); err != nil {
 		t.Fatal(err)
 	}
-	if got := snd.sent[0].Content; got != "<@300> review requested, new PR" {
+	if got := snd.sent[0].Content; got != "<@300> — review requested · new PR" {
 		t.Fatalf("content = %q", got)
 	}
 }
@@ -589,7 +589,7 @@ func TestHandleCIFailurePingsWhoeverStartedTheRun(t *testing.T) {
 	if _, err := n.Handle(context.Background(), ciRun(githubhook.CIFailure)); err != nil {
 		t.Fatal(err)
 	}
-	if len(snd.sent) != 1 || snd.sent[0].Content != "<@100> your CI run failed" {
+	if len(snd.sent) != 1 || snd.sent[0].Content != "<@100> — your CI run failed" {
 		t.Fatalf("sent = %+v", snd.sent)
 	}
 	embed := snd.sent[0].Embeds[0]
@@ -609,7 +609,7 @@ func TestHandleCIWatchersByChoice(t *testing.T) {
 			name:     "failure watcher on a failure",
 			ev:       ciRun(githubhook.CIFailure),
 			watchers: []store.Watcher{{DiscordID: "300", CI: store.CIFailure, GitHubID: 3, GitHubLogin: "carol"}},
-			want:     "<@100> your CI run failed\n<@300> CI failed",
+			want:     "<@100> — your CI run failed\n<@300> — CI failed",
 		},
 		{
 			name:     "failure watcher on a success",
@@ -620,13 +620,13 @@ func TestHandleCIWatchersByChoice(t *testing.T) {
 			name:     "success watcher on a success",
 			ev:       ciRun(githubhook.CISuccess),
 			watchers: []store.Watcher{{DiscordID: "300", CI: store.CISuccess, GitHubID: 3, GitHubLogin: "carol"}},
-			want:     "<@300> CI passed",
+			want:     "<@300> — CI passed",
 		},
 		{
 			name:     "both on a success",
 			ev:       ciRun(githubhook.CISuccess),
 			watchers: []store.Watcher{{DiscordID: "300", CI: store.CIBoth, GitHubID: 3, GitHubLogin: "carol"}},
-			want:     "<@300> CI passed",
+			want:     "<@300> — CI passed",
 		},
 		{
 			name: "repo watch decides over the org-wide one",
@@ -635,7 +635,7 @@ func TestHandleCIWatchersByChoice(t *testing.T) {
 				{DiscordID: "300", CI: store.CIFailure, GitHubID: 3, GitHubLogin: "carol"},
 				{DiscordID: "300", Repo: "api", CI: store.CIBoth, GitHubID: 3, GitHubLogin: "carol"},
 			},
-			want: "<@300> CI passed",
+			want: "<@300> — CI passed",
 		},
 		{
 			name: "repo watch can also narrow the org-wide one",
@@ -649,7 +649,7 @@ func TestHandleCIWatchersByChoice(t *testing.T) {
 			name:     "the actor is pinged once, for their own run",
 			ev:       ciRun(githubhook.CIFailure),
 			watchers: []store.Watcher{{DiscordID: "100", CI: store.CIFailure, GitHubID: 1, GitHubLogin: "alice"}},
-			want:     "<@100> your CI run failed",
+			want:     "<@100> — your CI run failed",
 		},
 	}
 	for _, tt := range tests {
@@ -683,5 +683,20 @@ func TestHandleCIRunsByBotsAreSkipped(t *testing.T) {
 	}
 	if len(snd.sent) != 0 {
 		t.Fatalf("bot runs notify nobody: %+v", snd.sent)
+	}
+}
+
+func TestIssueAuthorAlsoMentioned(t *testing.T) {
+	n, _, _, snd := setup()
+	ev := prComment()
+	ev.Subject.Kind = githubhook.KindIssue
+	ev.Targets[0].Reason = githubhook.ReasonCommentOnIssue
+	ev.Mentions = mention.Result{Users: []string{"alice"}}
+	if _, err := n.Handle(context.Background(), ev); err != nil {
+		t.Fatal(err)
+	}
+	want := "<@100> — bob commented on your issue · you were mentioned"
+	if len(snd.sent) != 1 || snd.sent[0].Content != want {
+		t.Fatalf("expected one notification %q, got %+v", want, snd.sent)
 	}
 }

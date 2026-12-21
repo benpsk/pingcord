@@ -62,7 +62,7 @@ func buildMessage(ev githubhook.Event, recipients []recipient, now time.Time) di
 	}
 }
 
-// renderContent writes "<@id> reason, reason" lines within Discord's content
+// renderContent writes "<@id> — reason · reason" lines within Discord's content
 // and allowed-mentions limits. Only users whose line fits are allowed to be
 // pinged; the rest are summarized.
 func renderContent(recipients []recipient) (string, []string) {
@@ -72,7 +72,7 @@ func renderContent(recipients []recipient) (string, []string) {
 		runes   int
 	)
 	for i, r := range recipients {
-		line := fmt.Sprintf("<@%s> %s", r.discordID, strings.Join(r.reasons, ", "))
+		line := fmt.Sprintf("<@%s> — %s", r.discordID, strings.Join(r.reasons, " · "))
 		lineRunes := utf8.RuneCountInString(line) + 1
 		if len(allowed) == maxAllowedUsers || runes+lineRunes > maxContentRunes-moreLineReserve {
 			fmt.Fprintf(&b, "\n…and %d more", len(recipients)-i)

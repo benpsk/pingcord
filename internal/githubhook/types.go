@@ -42,9 +42,9 @@ type Reason string
 
 // Reasons, worded to be shown next to the pinged user.
 const (
-	ReasonMentioned           Reason = "mentioned"
+	ReasonMentioned           Reason = "you were mentioned"
 	ReasonReviewRequested     Reason = "review requested"
-	ReasonAssigned            Reason = "assigned"
+	ReasonAssigned            Reason = "you were assigned"
 	ReasonApproved            Reason = "approved your PR"
 	ReasonChangesRequested    Reason = "requested changes on your PR"
 	ReasonCommentOnPR         Reason = "commented on your PR"

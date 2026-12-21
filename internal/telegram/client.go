@@ -104,6 +104,7 @@ func (c *Client) Send(ctx context.Context, msg discord.Message) error {
 // SendDirect sends one recipient their own notification and reasons.
 func (c *Client) SendDirect(ctx context.Context, msg discord.Message, userID string) error {
 	msg.Content = strings.TrimPrefix(msg.Content, "<@"+userID+"> ")
+	msg.Content = strings.TrimPrefix(msg.Content, "— ")
 	msg.Content = "You: " + msg.Content
 	return c.send(ctx, userID, Render(msg), true, false)
 }
