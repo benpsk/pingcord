@@ -36,14 +36,26 @@ func (h *Handler) autocomplete(ctx context.Context, in *interaction) []choice {
 			}
 			var repos []string
 			orgWide := false
+			seen := map[string]bool{}
 			for _, w := range watches {
 				if w.DiscordID != id {
 					continue
 				}
 				if w.Repo == "" {
 					orgWide = true
+					for _, name := range w.ExcludedRepos {
+						seen[strings.ToLower(name)] = true
+					}
 				} else {
 					repos = append(repos, w.Repo)
+					seen[strings.ToLower(w.Repo)] = true
+				}
+			}
+			if orgWide {
+				for _, name := range h.candidateRepos(ctx) {
+					if !seen[strings.ToLower(name)] {
+						repos = append(repos, name)
+					}
 				}
 			}
 			return h.repositoryChoices(query, repos, orgWide)

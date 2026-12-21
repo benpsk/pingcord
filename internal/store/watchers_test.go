@@ -170,6 +170,7 @@ func TestMigrationTurnsLevelWatchesIntoAllActivity(t *testing.T) {
 	s, _ := newTestStore(t)
 	// Simulate a database before migration 004: watches with levels.
 	if _, err := s.db.ExecContext(ctx, `
+		DROP TABLE watch_exclusions;
 		DROP TABLE watchers;
 		CREATE TABLE watchers (
 			discord_id TEXT NOT NULL,
@@ -240,7 +241,7 @@ func TestSetWatchesRollback(t *testing.T) {
 func TestRemoveWatchesAtomic(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newTestStore(t)
-	for _, repo := range []string{"api", "web", ""} {
+	for _, repo := range []string{"api", "web", "other"} {
 		mustWatch(t, s, Watch{DiscordID: "100", Repo: repo, CreatedBy: "9"})
 	}
 	if _, err := s.RemoveWatches(ctx, "100", []string{"api", "missing"}); !errors.Is(err, ErrNotFound) {
@@ -251,7 +252,7 @@ func TestRemoveWatchesAtomic(t *testing.T) {
 		t.Fatal(removed, err)
 	}
 	left, err := s.ListWatches(ctx)
-	if err != nil || len(left) != 1 || left[0].Repo != "" {
+	if err != nil || len(left) != 1 || left[0].Repo != "other" {
 		t.Fatal(left, err)
 	}
 }

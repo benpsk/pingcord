@@ -30,11 +30,12 @@ func CICovers(choice, conclusion string) bool {
 // Watch is an admin-configured watch: DiscordID is pinged for all activity,
 // org-wide (Repo == "") or in one repo, and for the CI run outcomes in CI.
 type Watch struct {
-	DiscordID string
-	Repo      string
-	CI        string // CIFailure, CISuccess or CIBoth; empty means CIFailure
-	CreatedBy string
-	CreatedAt time.Time
+	DiscordID     string
+	Repo          string
+	CI            string // CIFailure, CISuccess or CIBoth; empty means CIFailure
+	CreatedBy     string
+	CreatedAt     time.Time
+	ExcludedRepos []string // Populated by ListWatches for org-wide watches.
 }
 
 // Watcher is a watch joined with its owner's link, as needed to ping them.
@@ -62,6 +63,11 @@ func (s *Store) SetWatches(ctx context.Context, watches []Watch) error {
 			if w.DiscordID == "" || w.CreatedBy == "" || !ValidCI(w.CI) {
 				return errors.New("set watch: discord id, creator and a valid CI choice are required")
 			}
+			if w.Repo != "" {
+				if _, err := tx.ExecContext(ctx, `DELETE FROM watch_exclusions WHERE discord_id = ? AND repo = ?`, w.DiscordID, w.Repo); err != nil {
+					return fmt.Errorf("restore repo watch: %w", err)
+				}
+			}
 			_, err := tx.ExecContext(ctx, `
 		INSERT INTO watchers (discord_id, repo, ci, created_by, created_at) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (discord_id, repo) DO UPDATE SET
@@ -76,7 +82,7 @@ func (s *Store) SetWatches(ctx context.Context, watches []Watch) error {
 	})
 }
 
-// RemoveWatch deletes one watch (repo "" is the org-wide one) and returns it.
+// RemoveWatch stops one explicit or inherited watch (repo "" means org-wide).
 func (s *Store) RemoveWatch(ctx context.Context, discordID, repo string) (Watch, error) {
 	removed, err := s.RemoveWatches(ctx, discordID, []string{repo})
 	if err != nil {
@@ -90,11 +96,26 @@ func (s *Store) RemoveWatches(ctx context.Context, discordID string, repos []str
 	var removed []Watch
 	err := s.inTx(ctx, func(tx *sql.Tx) error {
 		for _, repo := range repos {
-			w, err := scanWatch(tx.QueryRowContext(ctx,
-				`SELECT discord_id, repo, ci, created_by, created_at FROM watchers WHERE discord_id = ? AND repo = ?`,
-				discordID, repo))
+			// Prefer explicit watch metadata, falling back to inherited coverage.
+			w, err := scanWatch(tx.QueryRowContext(ctx, `
+				SELECT discord_id, repo, ci, created_by, created_at, NULL
+				FROM watchers
+				WHERE discord_id = ?1 AND (repo = ?2 OR (repo = '' AND NOT EXISTS (
+					SELECT 1 FROM watch_exclusions WHERE discord_id = ?1 AND repo = ?2
+				)))
+				ORDER BY repo DESC LIMIT 1`, discordID, repo))
 			if err != nil {
 				return err
+			}
+			if repo != "" {
+				if w.Repo == "" {
+					w.Repo = repo
+				}
+				if _, err := tx.ExecContext(ctx, `
+					INSERT INTO watch_exclusions (discord_id, repo)
+					SELECT discord_id, ? FROM watchers WHERE discord_id = ? AND repo = ''`, w.Repo, discordID); err != nil {
+					return fmt.Errorf("exclude watched repo: %w", err)
+				}
 			}
 			if _, err := tx.ExecContext(ctx,
 				`DELETE FROM watchers WHERE discord_id = ? AND repo = ?`, discordID, repo); err != nil {
@@ -113,7 +134,9 @@ func (s *Store) RemoveWatches(ctx context.Context, discordID string, repos []str
 // ListWatches returns every watch, ordered by user then repo (org-wide first).
 func (s *Store) ListWatches(ctx context.Context) ([]Watch, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT discord_id, repo, ci, created_by, created_at FROM watchers ORDER BY discord_id, repo`)
+		`SELECT w.discord_id, w.repo, w.ci, w.created_by, w.created_at, e.repo
+		FROM watchers w LEFT JOIN watch_exclusions e ON w.discord_id = e.discord_id AND w.repo = e.scope
+		ORDER BY w.discord_id, w.repo, e.repo`)
 	if err != nil {
 		return nil, fmt.Errorf("list watches: %w", err)
 	}
@@ -125,7 +148,11 @@ func (s *Store) ListWatches(ctx context.Context) ([]Watch, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, w)
+		if n := len(out); n > 0 && w.Repo == "" && out[n-1].Repo == "" && out[n-1].DiscordID == w.DiscordID {
+			out[n-1].ExcludedRepos = append(out[n-1].ExcludedRepos, w.ExcludedRepos...)
+		} else {
+			out = append(out, w)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate watches: %w", err)
@@ -139,7 +166,9 @@ func (s *Store) WatchersFor(ctx context.Context, repo string) ([]Watcher, error)
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT w.discord_id, w.repo, w.ci, l.github_id, l.github_login
 		FROM watchers w JOIN links l ON l.discord_id = w.discord_id
-		WHERE w.repo = '' OR w.repo = ?
+		WHERE w.repo = ?1 OR (w.repo = '' AND NOT EXISTS (
+			SELECT 1 FROM watch_exclusions e WHERE e.discord_id = w.discord_id AND e.repo = ?1
+		))
 		ORDER BY w.discord_id, w.repo`, repo)
 	if err != nil {
 		return nil, fmt.Errorf("query watchers: %w", err)
@@ -202,7 +231,11 @@ func scanWatch(r rowScanner) (Watch, error) {
 		w       Watch
 		created string
 	)
-	err := r.Scan(&w.DiscordID, &w.Repo, &w.CI, &w.CreatedBy, &created)
+	var excluded sql.NullString
+	err := r.Scan(&w.DiscordID, &w.Repo, &w.CI, &w.CreatedBy, &created, &excluded)
+	if excluded.Valid {
+		w.ExcludedRepos = []string{excluded.String}
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return Watch{}, ErrNotFound
 	}

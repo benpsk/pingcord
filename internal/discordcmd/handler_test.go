@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -675,7 +676,7 @@ func TestWatchOrgWide(t *testing.T) {
 
 	expectReply(t, code, resp, "<@"+userID+">", "all activity", "the whole org")
 	want := store.Watch{DiscordID: userID, Repo: "", CI: "failure", CreatedBy: adminID}
-	if len(hs.store.watches) != 1 || hs.store.watches[0] != want {
+	if len(hs.store.watches) != 1 || !reflect.DeepEqual(hs.store.watches[0], want) {
 		t.Fatalf("watches = %+v", hs.store.watches)
 	}
 	if len(hs.ann.sent) != 1 || !strings.Contains(hs.ann.sent[0].Content, "all activity") {
@@ -977,4 +978,63 @@ func TestIgnoredPages(t *testing.T) {
 	}
 	code, resp := hs.post(t, adminCmd("ignored", "page", "999"))
 	expectReply(t, code, resp, "does not exist")
+}
+
+func TestUnwatchOrgMatchingRepos(t *testing.T) {
+	ctx := t.Context()
+	hs := newHarness(t)
+	db, err := store.Open(ctx, t.TempDir()+"/test.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	hs.h.store = db
+	if _, err := db.UpsertLink(ctx, store.Link{DiscordID: userID, GitHubID: 1, GitHubLogin: "alice", CreatedBy: adminID}); err != nil {
+		t.Fatal(err)
+	}
+	run := func(action, repo string) {
+		t.Helper()
+		code, resp := hs.post(t, adminCmd(action, "user", userID, "repo", repo))
+		expectReply(t, code, resp, "watches")
+	}
+	suggest := func() []string {
+		_, resp := hs.post(t, command(typeAutocomplete, adminID, guildID, "unwatch", "user", userID, "repo*", "sbop"))
+		var values []string
+		for _, c := range resp.Data.Choices {
+			values = append(values, c.Value)
+		}
+		return values
+	}
+	check := func(repo string, want int) {
+		t.Helper()
+		rows, err := db.WatchersFor(ctx, repo)
+		if err != nil || len(rows) != want {
+			t.Fatalf("%s: %+v %v", repo, rows, err)
+		}
+	}
+	run("watch", "*")
+	run("watch", "sbop-api")
+	hs.dir.repos = []string{"SBOP-api", "sbop-mobile", "sbop-design", "other"}
+	choices := suggest()
+	if len(choices) != 4 || choices[3] != "sbop-api,sbop-mobile,sbop-design" {
+		t.Fatal(choices)
+	}
+	run("unwatch", choices[3])
+	check("SBOP-API", 0)
+	check("sbop-mobile", 0)
+	check("other", 1)
+	code, resp := hs.post(t, adminCmd("list"))
+	expectReply(t, code, resp, "except sbop-mobile", "except sbop-design")
+	hs.dir.repos = append(hs.dir.repos, "sbop-new")
+	if got := suggest(); len(got) != 1 || got[0] != "sbop-new" {
+		t.Fatal(got)
+	}
+	check("sbop-new", 1)
+	run("watch", "SBOP-mobile")
+	check("sbop-mobile", 2)
+	run("unwatch", "*")
+	check("sbop-mobile", 1)
+	check("other", 0)
+	run("watch", "*")
+	check("sbop-design", 1)
 }

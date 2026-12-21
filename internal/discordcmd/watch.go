@@ -179,6 +179,9 @@ func watcherLines(watches []store.Watch) []string {
 			ci = store.CIFailure
 		}
 		parts[w.DiscordID] = append(parts[w.DiscordID], fmt.Sprintf("%s (CI: %s)", where, strings.ToLower(ciLabels[ci])))
+		for _, repo := range w.ExcludedRepos {
+			parts[w.DiscordID] = append(parts[w.DiscordID], "except "+repo)
+		}
 	}
 	var lines []string
 	for _, id := range order {

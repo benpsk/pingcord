@@ -291,7 +291,9 @@ For `list`, `unlinked`, and `ignored`, pages start at 1. To see the next page, u
 `/admin watch` makes a linked user a **watcher**: pinged for **all activity**
 in one repo (`api` or `org/api`; it autocompletes from the org's repos) or,
 with repo `*`, in the whole org. `repo` is required so an org-wide watch is
-never created by accident. Other watches, including overlapping org-wide watches, remain active after `/admin unwatch`.
+never created by accident. With `*` active, typing `sbop` in `unwatch` searches the current repository list. **All matching** removes explicit watches for the selected repos and excludes them from `*`. New repos, including future matches, stay covered. Involvement notifications still apply.
+
+Use `list` to see exclusions. Watching a repo again clears its exclusion and sets an explicit watch. Removing `*` clears its exclusions and keeps explicit watches.
 
 | Mode | How | Pinged for |
 |---|---|---|
