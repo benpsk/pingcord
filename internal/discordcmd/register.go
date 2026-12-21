@@ -75,6 +75,7 @@ func commands() []commandDef {
 			sub("unlink", "Remove a Discord user's link", userOpt()),
 			sub("list", "Show links and watches", page),
 			sub("unlinked", "Org members without a link, excluding ignored users", page),
+			sub("ignored", "Show ignored GitHub users", page),
 			sub("ignore", "Never ping a GitHub user", githubOpt("GitHub username to ignore")),
 			sub("unignore", "Allow pinging an ignored GitHub user again", githubOpt("Ignored GitHub username")),
 			sub("watch", "Ping someone for all activity in a repo or the whole org", userOpt(), repoOpt(), ciOpt()),

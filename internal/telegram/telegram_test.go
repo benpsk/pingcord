@@ -255,7 +255,7 @@ func TestDirectNotificationAndAdminAuditsStayPrivate(t *testing.T) {
 }
 
 func TestAdminPages(t *testing.T) {
-	for _, cmd := range []string{"list", "unlinked"} {
+	for _, cmd := range []string{"list", "unlinked", "ignored"} {
 		_, values, ok := parseAdmin([]string{cmd, "2"})
 		if !ok || values["page"] != "2" {
 			t.Fatal(cmd, values)

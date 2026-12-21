@@ -124,6 +124,7 @@ No GitHub Actions workflow is needed to send notifications.
    /admin watch 234567890 api,web both
    /admin unwatch 234567890 api,web
    /admin ignore alice-dev
+   /admin ignored
    /admin unignore alice-dev
    /admin unlink 234567890
    ```
@@ -268,6 +269,7 @@ change is posted to the channel as an audit line that doesn't ping anyone.
 | `/admin unlink user` | Remove a link |
 | `/admin list [page]` | Links and watches |
 | `/admin unlinked [page]` | Org members without a link, excluding ignored users |
+| `/admin ignored [page]` | Ignored GitHub users |
 | `/admin ignore github` | Never ping this GitHub user |
 | `/admin unignore github` | Undo `ignore` |
 | `/admin watch user repo [ci]` | Ping someone for all activity in a repo (`*` = the whole org), and for the CI outcomes in `ci` (see below) |
@@ -284,7 +286,7 @@ Both `watch` and `unwatch` accept comma-separated names such as `api,web,mobile`
 
 In Discord, search for a shared name and choose **All matching** when the selection fits in autocomplete. Only the listed repos are affected. For `unwatch`, select the user first to see their existing watches.
 
-For `list` and `unlinked`, pages start at 1. To see the next page, use `/admin list page:2` on Discord or `/admin list 2` on Telegram.
+For `list`, `unlinked`, and `ignored`, pages start at 1. To see the next page, use `/admin list page:2` on Discord or `/admin list 2` on Telegram.
 
 `/admin watch` makes a linked user a **watcher**: pinged for **all activity**
 in one repo (`api` or `org/api`; it autocompletes from the org's repos) or,

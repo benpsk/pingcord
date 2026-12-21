@@ -962,3 +962,19 @@ func TestUnwatchMatchingUserRepos(t *testing.T) {
 		t.Fatal(resp.Data.Choices)
 	}
 }
+
+func TestIgnoredPages(t *testing.T) {
+	hs := newHarness(t)
+	for i := range 200 {
+		hs.store.ignored = append(hs.store.ignored, store.Ignored{GitHubLogin: fmt.Sprintf("ignored-user-%03d", i)})
+	}
+	for _, page := range []string{"1", "2"} {
+		code, resp := hs.post(t, adminCmd("ignored", "page", page))
+		expectReply(t, code, resp, "Ignored (200)", "Page "+page)
+		if len([]rune(resp.Data.Content)) > maxReplyRunes {
+			t.Fatal("page too large")
+		}
+	}
+	code, resp := hs.post(t, adminCmd("ignored", "page", "999"))
+	expectReply(t, code, resp, "does not exist")
+}

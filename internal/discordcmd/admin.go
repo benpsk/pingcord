@@ -57,6 +57,19 @@ func (h *Handler) execute(ctx context.Context, in *interaction, admin, sub strin
 		page = n
 	}
 	switch sub {
+	case "ignored":
+		ignored, err := h.store.ListIgnored(ctx)
+		if err != nil {
+			return h.internal(ctx, "list ignored", err)
+		}
+		if len(ignored) == 0 {
+			return "No ignored GitHub users."
+		}
+		var lines []string
+		for _, ig := range ignored {
+			lines = append(lines, fmt.Sprintf("• `%s`", ig.GitHubLogin))
+		}
+		return bulleted(fmt.Sprintf("**Ignored (%d)**", len(lines)), lines, page)
 	case "link":
 		return h.link(ctx, in, admin, opts)
 	case "unlink":

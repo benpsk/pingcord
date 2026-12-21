@@ -39,7 +39,7 @@ func TestRegisterCommands(t *testing.T) {
 	for _, o := range gotBody[0]["options"].([]any) {
 		subs[o.(map[string]any)["name"].(string)] = true
 	}
-	for _, want := range []string{"link", "unlink", "list", "unlinked", "ignore", "unignore", "watch", "unwatch"} {
+	for _, want := range []string{"link", "unlink", "list", "unlinked", "ignored", "ignore", "unignore", "watch", "unwatch"} {
 		if !subs[want] {
 			t.Errorf("subcommand %q not registered", want)
 		}

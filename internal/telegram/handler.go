@@ -57,6 +57,7 @@ const help = `Admin commands (private chat only):
 /admin unlink TELEGRAM_USER_ID
 /admin list [PAGE]
 /admin unlinked [PAGE]
+/admin ignored [PAGE]
 /admin ignore GITHUB_LOGIN
 /admin unignore GITHUB_LOGIN
 /admin watch TELEGRAM_USER_ID REPOS_OR_* [failure|success|both]  (all activity; CI outcomes, default failure)
@@ -145,7 +146,7 @@ func parseAdmin(args []string) (string, map[string]string, bool) {
 		return "", nil, false
 	}
 	fields := map[string][]string{
-		"link": {"user", "github"}, "unlink": {"user"}, "list": {"page?"}, "unlinked": {"page?"},
+		"link": {"user", "github"}, "unlink": {"user"}, "list": {"page?"}, "unlinked": {"page?"}, "ignored": {"page?"},
 		"ignore": {"github"}, "unignore": {"github"}, "watch": {"user", "repo", "ci?"}, "unwatch": {"user", "repo"},
 	}
 	names, ok := fields[args[0]]
