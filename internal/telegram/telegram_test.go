@@ -225,11 +225,11 @@ func TestDirectNotificationAndAdminAuditsStayPrivate(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := NewClient(srv.URL, "1:secret", []string{"123", "456", "123"}, nil)
-	msg := discord.Message{Content: "<@789> review requested", Embeds: []discord.Embed{{Title: "Fix login"}}}
+	msg := discord.Message{Content: "<@789> — alice requested your review", Embeds: []discord.Embed{{Title: "Fix login"}}}
 	if err := c.SendDirect(context.Background(), msg, "789"); err != nil {
 		t.Fatal(err)
 	}
-	if len(requests) != 1 || requests[0]["chat_id"] != "789" || requests[0]["disable_notification"] != false || !strings.HasPrefix(requests[0]["text"].(string), "You: review requested") {
+	if len(requests) != 1 || requests[0]["chat_id"] != "789" || requests[0]["disable_notification"] != false || !strings.HasPrefix(requests[0]["text"].(string), "alice requested your review") {
 		t.Fatal(requests)
 	}
 	if err := c.Send(context.Background(), msg); err == nil {
