@@ -687,9 +687,11 @@ func TestHandleCIRunsByBotsAreSkipped(t *testing.T) {
 }
 
 func TestIssueAuthorAlsoMentioned(t *testing.T) {
-	n, _, _, snd := setup()
+	n, st, _, snd := setup()
+	st.watchers = []store.Watcher{{DiscordID: "100", GitHubID: 1, GitHubLogin: "alice"}}
 	ev := prComment()
 	ev.Subject.Kind = githubhook.KindIssue
+	ev.Watch = githubhook.WatchActivity{Reason: "posted a comment"}
 	ev.Targets[0].Reason = githubhook.ReasonCommentOnIssue
 	ev.Mentions = mention.Result{Users: []string{"alice"}}
 	if _, err := n.Handle(context.Background(), ev); err != nil {

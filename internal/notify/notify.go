@@ -238,6 +238,13 @@ func (n *Notifier) watcherCandidates(ctx context.Context, ev githubhook.Event) (
 	var out []candidate
 	for _, id := range order {
 		w := best[id]
+		// A direct comment, review or CI reason already describes this
+		// activity more precisely than the generic watcher reason.
+		if slices.ContainsFunc(ev.Targets, func(t githubhook.Target) bool {
+			return t.User.ID == w.GitHubID
+		}) {
+			continue
+		}
 		if ev.Watch.CI != "" && !store.CICovers(w.CI, ev.Watch.CI) {
 			continue
 		}
