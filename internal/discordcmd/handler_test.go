@@ -34,11 +34,12 @@ const (
 // --- fakes -----------------------------------------------------------------
 
 type fakeStore struct {
-	links   []store.Link
-	ignored []store.Ignored
-	watches []store.Watch
-	repos   []string
-	err     error
+	links    []store.Link
+	ignored  []store.Ignored
+	watches  []store.Watch
+	repos    []string
+	ciNotify []string
+	err      error
 }
 
 func (f *fakeStore) SetWatch(_ context.Context, w store.Watch) error {

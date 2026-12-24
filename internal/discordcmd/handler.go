@@ -57,6 +57,9 @@ type Store interface {
 	RemoveWatches(ctx context.Context, discordID string, repos []string) ([]store.Watch, error)
 	ListWatches(ctx context.Context) ([]store.Watch, error)
 	ListRepos(ctx context.Context) ([]string, error)
+	AddCINotify(ctx context.Context, discordID, createdBy string) error
+	RemoveCINotify(ctx context.Context, discordID string) error
+	ListCINotify(ctx context.Context) ([]string, error)
 }
 
 // Directory resolves GitHub users and lists the org's repositories.
@@ -77,6 +80,7 @@ type Config struct {
 	GuildID   string
 	Org       string
 	IsAdmin   func(discordID string) bool
+	CI        CISwitch // optional; nil when the CI switch is off
 }
 
 // Handler serves POST /discord/interactions.
@@ -149,12 +153,16 @@ type interaction struct {
 	} `json:"data"`
 }
 
-// subcommand returns the /admin subcommand and its options.
+// subcommand returns the /admin subcommand and its options. One inside a
+// group is named after both, e.g. "ci status".
 func (in *interaction) subcommand() (string, []option) {
 	if in.Data.Name != adminCommand || len(in.Data.Options) == 0 {
 		return "", nil
 	}
 	sub := in.Data.Options[0]
+	if sub.Type == optSubcommandGroup && len(sub.Options) > 0 {
+		return sub.Name + " " + sub.Options[0].Name, sub.Options[0].Options
+	}
 	return sub.Name, sub.Options
 }
 

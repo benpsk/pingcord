@@ -1,9 +1,10 @@
-// Package githubapi is a minimal, read-only GitHub REST client for the
-// lookups pingcord needs: username → ID, org members, team members and the
-// org's repositories.
+// Package githubapi is a minimal GitHub REST client for what pingcord needs:
+// read-only lookups (username → ID, org members, team members, the org's
+// repositories) and, for the optional CI switch, Actions variables and runs.
 package githubapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -202,7 +203,21 @@ func (c *Client) nextPage(link string) (*url.URL, error) {
 }
 
 func (c *Client) getJSON(ctx context.Context, u *url.URL, out any) (http.Header, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	return c.do(ctx, http.MethodGet, u, nil, out)
+}
+
+// do sends a request, with in as its JSON body unless nil, and decodes the
+// response into out unless nil.
+func (c *Client) do(ctx context.Context, method string, u *url.URL, in, out any) (http.Header, error) {
+	var payload io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return nil, fmt.Errorf("github: encode request: %w", err)
+		}
+		payload = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u.String(), payload)
 	if err != nil {
 		return nil, fmt.Errorf("github: build request: %w", err)
 	}
@@ -210,10 +225,13 @@ func (c *Client) getJSON(ctx context.Context, u *url.URL, out any) (http.Header,
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", apiVersion)
 	req.Header.Set("User-Agent", userAgent)
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("github: GET %s: %w", u.Path, err)
+		return nil, fmt.Errorf("github: %s %s: %w", method, u.Path, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -222,10 +240,13 @@ func (c *Client) getJSON(ctx context.Context, u *url.URL, out any) (http.Header,
 		return nil, fmt.Errorf("github: read %s: %w", u.Path, err)
 	}
 	if resp.StatusCode == http.StatusNotFound {
-		return nil, fmt.Errorf("GET %s: %w", u.Path, ErrNotFound)
+		return nil, fmt.Errorf("%s %s: %w", method, u.Path, ErrNotFound)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, fmt.Errorf("github: GET %s: status %d: %s", u.Path, resp.StatusCode, errorMessage(body))
+		return nil, fmt.Errorf("github: %s %s: status %d: %s", method, u.Path, resp.StatusCode, errorMessage(body))
+	}
+	if out == nil {
+		return resp.Header, nil
 	}
 	if err := json.Unmarshal(body, out); err != nil {
 		return nil, fmt.Errorf("github: decode %s: %w", u.Path, err)

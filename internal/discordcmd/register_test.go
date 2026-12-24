@@ -24,7 +24,7 @@ func TestRegisterCommands(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	err := RegisterCommands(context.Background(), srv.Client(), srv.URL+"/api/v10", "111", "222", "bot-secret")
+	err := RegisterCommands(context.Background(), srv.Client(), srv.URL+"/api/v10", "111", "222", "bot-secret", false)
 
 	if err != nil {
 		t.Fatalf("RegisterCommands: %v", err)
@@ -82,14 +82,38 @@ func TestRegisterCommandsErrorDoesNotLeakToken(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	err := RegisterCommands(context.Background(), srv.Client(), srv.URL, "111", "222", "bot-secret")
+	err := RegisterCommands(context.Background(), srv.Client(), srv.URL, "111", "222", "bot-secret", false)
 
 	if err == nil || !strings.Contains(err.Error(), "401") || strings.Contains(err.Error(), "bot-secret") {
 		t.Fatalf("err = %v", err)
 	}
 
-	err = RegisterCommands(context.Background(), nil, "http://127.0.0.1:1", "111", "222", "bot-secret")
+	err = RegisterCommands(context.Background(), nil, "http://127.0.0.1:1", "111", "222", "bot-secret", false)
 	if err == nil || strings.Contains(err.Error(), "bot-secret") {
 		t.Fatalf("network err = %v", err)
+	}
+}
+
+func TestCICommandsAreRegisteredOnlyWhenOn(t *testing.T) {
+	last := func(ci bool) commandOption {
+		opts := commands(ci)[0].Options
+		return opts[len(opts)-1]
+	}
+	if got := last(false); got.Name == ciGroup {
+		t.Fatal("ci commands offered while the switch is off")
+	}
+	got := last(true)
+	if got.Name != ciGroup || got.Type != optSubcommandGroup {
+		t.Fatalf("last option = %+v, want the ci group", got)
+	}
+	var names []string
+	for _, o := range got.Options {
+		if o.Type != optSubcommand || o.Description == "" || len(o.Description) > 100 {
+			t.Errorf("bad subcommand %+v", o)
+		}
+		names = append(names, o.Name)
+	}
+	if want := "status github ubicloud notify-list notify-add notify-remove"; strings.Join(names, " ") != want {
+		t.Fatalf("ci commands = %v, want %s", names, want)
 	}
 }

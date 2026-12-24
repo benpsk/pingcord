@@ -8,8 +8,10 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"sync"
 	"time"
 
+	"github.com/benpsk/pingcord/internal/ciswitch"
 	"github.com/benpsk/pingcord/internal/config"
 	"github.com/benpsk/pingcord/internal/discord"
 	"github.com/benpsk/pingcord/internal/discordcmd"
@@ -46,14 +48,18 @@ func serve(ctx context.Context, getenv func(string) string, logOut io.Writer) er
 
 	gh := githubapi.NewClient(cfg.GitHub.APIBaseURL, cfg.GitHub.Token, cfg.GitHub.Org, nil)
 	dir := githubapi.NewDirectory(gh, st, githubapi.WithLogger(log))
-	var sender notify.Sender
 	var interactions http.Handler
 	var telegramHandler http.Handler
 	var commands *discordcmd.Handler
+	var switcher *ciswitch.Switcher
+	var events server.EventHandler
+	newNotifier := func(s notify.Sender) *notify.Notifier {
+		return notify.New(st, dir, s, notify.WithLogger(log), notify.WithIgnoreBots(cfg.IgnoreBots))
+	}
 	if cfg.Provider == "telegram" {
 		t := cfg.Telegram
 		client := telegram.NewClient(t.APIBaseURL, t.BotToken, t.AdminIDs, nil)
-		sender = client
+		events = newNotifier(client)
 		commands = discordcmd.NewHandler(discordcmd.Config{
 			Org:     cfg.GitHub.Org,
 			IsAdmin: func(id string) bool { return slices.Contains(t.AdminIDs, id) },
@@ -61,29 +67,49 @@ func serve(ctx context.Context, getenv func(string) string, logOut io.Writer) er
 		telegramHandler = telegram.NewHandler(t.WebhookSecret, client, commands, log)
 	} else {
 		client := discord.NewWebhookClient(cfg.Discord.WebhookURL, nil)
-		sender = client
-		commands = discordcmd.NewHandler(discordcmd.Config{
+		events = newNotifier(client)
+		cmdCfg := discordcmd.Config{
 			PublicKey: cfg.Discord.PublicKey,
 			GuildID:   cfg.Discord.GuildID,
 			Org:       cfg.GitHub.Org,
 			IsAdmin:   cfg.IsAdmin,
-		}, st, dir, client, discordcmd.WithLogger(log))
+		}
+		if ci := cfg.CISwitch; ci.Enabled {
+			switcher = ciswitch.New(
+				ciswitch.Config{Runner: ci.Runner, AdminIDs: cfg.AdminDiscordIDs},
+				gh, st, client, events, ciswitch.WithLogger(log))
+			events, cmdCfg.CI = switcher, switcher
+		}
+		commands = discordcmd.NewHandler(cmdCfg, st, dir, client, discordcmd.WithLogger(log))
 		interactions = commands
-		go registerCommands(ctx, cfg.Discord, log)
+		go registerCommands(ctx, cfg.Discord, switcher != nil, log)
 	}
-	notifier := notify.New(st, dir, sender, notify.WithLogger(log), notify.WithIgnoreBots(cfg.IgnoreBots))
 	go checkGitHubAccess(ctx, gh, dir, log)
 
 	handler := server.NewHandler(server.Options{
 		WebhookSecret: cfg.GitHub.WebhookSecret,
 		Org:           cfg.GitHub.Org,
-		Events:        notifier,
+		Events:        events,
 		Interactions:  interactions,
 		Telegram:      telegramHandler,
 		Logger:        log,
 	})
+
+	// The switch's schedule ends with the server, even if listening fails.
+	runCtx, stop := context.WithCancel(ctx)
+	defer stop()
+	var schedule sync.WaitGroup
+	if switcher != nil {
+		log.Info("ci switch on", "runner", cfg.CISwitch.Runner)
+		schedule.Go(func() { switcher.Run(runCtx) })
+	}
 	err = listen(ctx, server.NewHTTPServer(cfg.Addr, handler), log)
+	stop()
 	commands.Wait() // flush in-flight audit announcements
+	schedule.Wait()
+	if switcher != nil {
+		switcher.Wait() // finish a CI switch in progress
+	}
 	return err
 }
 
@@ -146,11 +172,11 @@ func checkGitHubAccess(ctx context.Context, gh *githubapi.Client, dir *githubapi
 
 // registerCommands installs /admin in the guild. Failure is logged, not
 // fatal: GitHub notifications keep working without the admin commands.
-func registerCommands(ctx context.Context, d config.Discord, log *slog.Logger) {
+func registerCommands(ctx context.Context, d config.Discord, ci bool, log *slog.Logger) {
 	ctx, cancel := context.WithTimeout(ctx, startupCheckTimeout)
 	defer cancel()
 
-	if err := discordcmd.RegisterCommands(ctx, nil, d.APIBaseURL, d.AppID, d.GuildID, d.BotToken); err != nil {
+	if err := discordcmd.RegisterCommands(ctx, nil, d.APIBaseURL, d.AppID, d.GuildID, d.BotToken, ci); err != nil {
 		log.Error("could not register /admin slash commands; check DISCORD_APP_ID, DISCORD_GUILD_ID, DISCORD_BOT_TOKEN and that the app is in the server", "error", err)
 		return
 	}
