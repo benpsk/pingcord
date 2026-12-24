@@ -2,11 +2,15 @@ package discordcmd
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/benpsk/pingcord/internal/discord"
 	"github.com/benpsk/pingcord/internal/store"
 )
 
@@ -53,9 +57,7 @@ func ciHarness(t *testing.T) (*harness, *fakeCI) {
 func TestCISwitchCommands(t *testing.T) {
 	hs, ci := ciHarness(t)
 
-	code, resp := hs.ci(t, adminID, "status")
-	expectReply(t, code, resp, "all on GitHub")
-	code, resp = hs.ci(t, adminID, "github")
+	code, resp := hs.ci(t, adminID, "github")
 	expectReply(t, code, resp, "Switching all repositories")
 	hs.ci(t, adminID, "ubicloud")
 	if want := []string{"github by " + adminID, "ubicloud by " + adminID}; !slices.Equal(ci.switched, want) {
@@ -107,4 +109,50 @@ func TestCINotifyCommands(t *testing.T) {
 	hs.store.err = context.DeadlineExceeded
 	code, resp = hs.ci(t, adminID, "notify-list")
 	expectReply(t, code, resp, msgInternalErr)
+}
+
+// The status can take longer than Discord waits, so it is sent afterwards.
+func TestCIStatusRepliesLater(t *testing.T) {
+	hs, _ := ciHarness(t)
+	var got []discord.Message
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPatch || r.URL.Path != "/webhooks/111/t/messages/@original" {
+			t.Errorf("request = %s %s", r.Method, r.URL.Path)
+		}
+		var m discord.Message
+		_ = json.NewDecoder(r.Body).Decode(&m)
+		if got = append(got, m); len(got) == 1 {
+			w.WriteHeader(http.StatusNotFound) // Discord isn't ready yet
+		}
+	}))
+	defer srv.Close()
+	hs.h.cfg.AppID, hs.h.cfg.APIBaseURL = "111", srv.URL
+
+	code, resp := hs.ci(t, adminID, "status")
+	if code != http.StatusOK || resp.Type != responseDeferred || resp.Data.Flags != flagEphemeral {
+		t.Fatalf("code %d, response %+v; want a private deferred reply", code, resp)
+	}
+	if len(got) != 2 || got[1].Content != "all on GitHub" || got[1].AllowedMentions.Parse == nil {
+		t.Fatalf("edits = %+v", got)
+	}
+
+	// Anyone else is refused at once.
+	code, resp = hs.ci(t, userID, "status")
+	expectReply(t, code, resp, msgNotAdmin)
+	if len(got) != 2 {
+		t.Fatal("someone who isn't an admin got the status")
+	}
+}
+
+func TestEditReplyErrorsHideTheToken(t *testing.T) {
+	hs := newHarness(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadRequest) }))
+	defer srv.Close()
+	for base, want := range map[string]string{srv.URL: "returned 400", "http://127.0.0.1:1": "edit reply"} {
+		hs.h.cfg.APIBaseURL = base
+		err := hs.h.editReply(context.Background(), "sekret", "hi")
+		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "sekret") {
+			t.Errorf("error = %v, want %q and no token", err, want)
+		}
+	}
 }

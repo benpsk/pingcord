@@ -29,6 +29,7 @@ const (
 
 	responsePong           = 1
 	responseChannelMessage = 4
+	responseDeferred       = 5 // "thinking…" until the reply is edited in
 	responseAutocomplete   = 8
 
 	flagEphemeral = 1 << 6
@@ -76,11 +77,13 @@ type Announcer interface {
 
 // Config holds the handler's settings.
 type Config struct {
-	PublicKey ed25519.PublicKey
-	GuildID   string
-	Org       string
-	IsAdmin   func(discordID string) bool
-	CI        CISwitch // optional; nil when the CI switch is off
+	PublicKey  ed25519.PublicKey
+	GuildID    string
+	AppID      string // with APIBaseURL, used to fill in slow replies
+	APIBaseURL string
+	Org        string
+	IsAdmin    func(discordID string) bool
+	CI         CISwitch // optional; nil when the CI switch is off
 }
 
 // Handler serves POST /discord/interactions.
@@ -139,6 +142,7 @@ func (o option) stringValue() string {
 }
 
 type interaction struct {
+	Token   string `json:"token"` // allows editing the reply for 15 minutes
 	Type    int    `json:"type"`
 	GuildID string `json:"guild_id"`
 	Member  *struct {
@@ -209,6 +213,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case typePing:
 		writeJSON(w, map[string]int{"type": responsePong})
 	case typeApplicationCommand:
+		if h.isSlow(&in) {
+			writeJSON(w, deferredReply())
+			h.replyLater(&in)
+			return
+		}
 		writeJSON(w, reply(h.command(ctx, &in)))
 	case typeAutocomplete:
 		writeJSON(w, autocompleteResponse(h.autocomplete(ctx, &in)))

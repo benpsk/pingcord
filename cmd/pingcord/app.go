@@ -69,10 +69,12 @@ func serve(ctx context.Context, getenv func(string) string, logOut io.Writer) er
 		client := discord.NewWebhookClient(cfg.Discord.WebhookURL, nil)
 		events = newNotifier(client)
 		cmdCfg := discordcmd.Config{
-			PublicKey: cfg.Discord.PublicKey,
-			GuildID:   cfg.Discord.GuildID,
-			Org:       cfg.GitHub.Org,
-			IsAdmin:   cfg.IsAdmin,
+			PublicKey:  cfg.Discord.PublicKey,
+			GuildID:    cfg.Discord.GuildID,
+			AppID:      cfg.Discord.AppID,
+			APIBaseURL: cfg.Discord.APIBaseURL,
+			Org:        cfg.GitHub.Org,
+			IsAdmin:    cfg.IsAdmin,
 		}
 		if ci := cfg.CISwitch; ci.Enabled {
 			switcher = ciswitch.New(
