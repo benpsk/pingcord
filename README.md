@@ -41,6 +41,8 @@ they're needed.
   so username changes on either side don't break anything.
 - **Managed from Discord.** Admin-only `/admin link`, `/admin unlinked` and so
   on, with autocomplete from your org's member list. No redeploys.
+- **Optional CI switch.** Moves CI to Ubicloud when GitHub's free Actions
+  minutes run out, and back when the month starts. See [CI switch](#ci-switch).
 - **Small and self-contained.** One static Go binary plus SQLite. Runs under
   systemd (or Docker) behind Caddy for automatic HTTPS, with auto-deploy from
   GitHub Actions.
@@ -336,6 +338,58 @@ their own actions. Unlinking someone removes their watches.
 Watches made before this change had a level (`new-prs`, `prs` or `all`). The
 upgrade turns each one into an all-activity watch on the same repo.
 
+## CI switch
+
+Optional, and Discord only. For organizations that use GitHub's free Actions
+minutes first and [Ubicloud](https://www.ubicloud.com/) once they run out.
+
+Workflows choose their machine from a repository variable:
+
+```yaml
+runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+```
+
+pingcord sets `CI_RUNNER` in every repository of the organization that isn't
+archived to use Ubicloud, and deletes it to use GitHub:
+
+| When | What happens |
+|---|---|
+| GitHub refuses a run because the minutes are used up | CI moves to Ubicloud and the refused run restarts there. Its author isn't pinged |
+| A new month starts (the 1st at 01:00 UTC, or when pingcord next starts) | CI moves back to GitHub |
+| GitHub refuses a run on the 1st or 2nd | As above, and GitHub is tried again the next day at 01:00 UTC |
+| `/admin ci github` or `/admin ci ubicloud` | CI moves now. The monthly return to GitHub still happens |
+
+A repository whose workflows don't read `CI_RUNNER` is not affected.
+
+Each switch is posted to the channel. A repository that can't be changed is
+named there and retried every hour.
+
+| Command | |
+|---|---|
+| `/admin ci status` | Where each repository's CI runs, and the next automatic switch |
+| `/admin ci github` · `/admin ci ubicloud` | Switch every repository now |
+| `/admin ci notify-add user` · `notify-remove user` · `notify-list` | Who is pinged about switches. With nobody chosen, the admins are |
+
+**Set it up:**
+
+1. Edit `GITHUB_TOKEN` on GitHub and add two *Repository permissions*:
+   *Actions: Read and write* (restart runs) and *Variables: Read and write*.
+   The token's value stays the same. An org owner may need to approve it.
+2. Set `CI_SWITCH=true` and restart pingcord.
+3. Tick **Workflow runs** in the GitHub webhook.
+4. Run `/admin ci status`, then `/admin ci github` or `/admin ci ubicloud` for
+   where CI should run now. This also proves the token can make changes.
+
+Renew the token before it expires: without it CI can't move back to GitHub.
+The month in which pingcord first starts with `CI_SWITCH=true` counts as already
+switched, so step 4 decides where CI runs until the next one.
+
+GitHub doesn't let fine-grained tokens read why it refused a job, so pingcord
+goes by what such a job looks like: on an `ubuntu-*` machine, failed within a
+minute, without a runner or a single step. A billing problem looks the same.
+So can a job that an environment's rules don't allow to deploy. Refused Windows
+and macOS jobs are normal failures, because Ubicloud can't run them.
+
 ## Configuration
 
 All configuration is environment variables. pingcord validates everything at
@@ -356,6 +410,8 @@ startup and lists every problem it finds.
 | `DISCORD_BOT_TOKEN` | Discord | Used only to register `/admin` |
 | `DISCORD_GUILD_ID` | Discord | Your Discord server ID |
 | `ADMIN_DISCORD_IDS` | Discord | Comma-separated Discord user IDs allowed to use `/admin` |
+| `CI_SWITCH` | | `true` turns on the [CI switch](#ci-switch) (default `false`). `GITHUB_TOKEN` then also needs *Actions* and *Variables: Read and write* |
+| `CI_SWITCH_RUNNER` | | Ubicloud's runner label (default `ubicloud-standard-2`) |
 | `LISTEN_ADDR` | | Listen address, e.g. `127.0.0.1:8090` (overrides `PORT`; set by the systemd unit) |
 | `PORT` | | Listen port on all interfaces (default `8080`) |
 | `DB_PATH` | | SQLite path (default `/data/pingcord.db`; the systemd unit uses `/var/lib/pingcord/pingcord.db`) |
@@ -372,7 +428,8 @@ startup and lists every problem it finds.
   ping the users it lists, never `@everyone` or roles. Text quoted from GitHub is
   defanged and can't ping anyone.
 - **GitHub token:** read-only: org members plus repository names
-  (*Metadata*), no code. The webhook URL and
+  (*Metadata*), no code. With the optional CI switch it can also
+  change Actions variables, and restart, cancel or delete runs. The webhook URL and
   tokens never appear in logs or errors.
 - **Process isolation:** under systemd it runs as a throwaway unprivileged
   user that can only write its own state directory, listening on loopback

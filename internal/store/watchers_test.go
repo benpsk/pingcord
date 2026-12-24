@@ -170,6 +170,8 @@ func TestMigrationTurnsLevelWatchesIntoAllActivity(t *testing.T) {
 	s, _ := newTestStore(t)
 	// Simulate a database before migration 004: watches with levels.
 	if _, err := s.db.ExecContext(ctx, `
+		DROP TABLE ci_switch;
+		DROP TABLE ci_notify;
 		DROP TABLE watch_exclusions;
 		DROP TABLE watchers;
 		CREATE TABLE watchers (

@@ -188,3 +188,34 @@ func TestTelegramConfiguration(t *testing.T) {
 		})
 	}
 }
+
+func TestCISwitch(t *testing.T) {
+	load := func(kv ...string) (CISwitch, error) {
+		env := validEnv()
+		for i := 0; i < len(kv); i += 2 {
+			env[kv[i]] = kv[i+1]
+		}
+		cfg, err := Load(getenvFrom(env))
+		return cfg.CISwitch, err
+	}
+
+	if c, err := load(); err != nil || c.Enabled {
+		t.Fatalf("off by default: %+v, %v", c, err)
+	}
+	if c, err := load("CI_SWITCH", "true"); err != nil || !c.Enabled || c.Runner != "ubicloud-standard-2" {
+		t.Fatalf("got %+v, %v", c, err)
+	}
+	if c, _ := load("CI_SWITCH", "true", "CI_SWITCH_RUNNER", "ubicloud-standard-4"); c.Runner != "ubicloud-standard-4" {
+		t.Fatalf("runner = %q", c.Runner)
+	}
+
+	for want, kv := range map[string][]string{
+		"CI_SWITCH must be true or false": {"CI_SWITCH", "maybe"},
+		"CI_SWITCH_RUNNER must be one":    {"CI_SWITCH", "true", "CI_SWITCH_RUNNER", "a b"},
+		"CI_SWITCH works only with":       {"CI_SWITCH", "true", "NOTIFICATION_PROVIDER", "telegram"},
+	} {
+		if _, err := load(kv...); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error = %v, want %q", err, want)
+		}
+	}
+}

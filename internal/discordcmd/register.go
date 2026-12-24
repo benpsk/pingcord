@@ -13,14 +13,18 @@ import (
 	"time"
 )
 
+// ciGroup is the /admin subcommand group of the CI switch.
+const ciGroup = "ci"
+
 const (
 	registerTimeout = 15 * time.Second
 	// permManageGuild hides /admin from members without "Manage Server".
 	permManageGuild = "32"
 
-	optSubcommand = 1
-	optString     = 3
-	optUser       = 6
+	optSubcommand      = 1
+	optSubcommandGroup = 2
+	optString          = 3
+	optUser            = 6
 )
 
 type commandOption struct {
@@ -60,13 +64,13 @@ func repoOpt() commandOption {
 	return commandOption{Type: optString, Name: "repo", Description: "Repositories separated by commas, or * for the whole org", Required: true, Autocomplete: true}
 }
 
-// commands is the full /admin command tree.
-func commands() []commandDef {
+// commands is the full /admin command tree, with the CI switch if it is on.
+func commands(ci bool) []commandDef {
 	sub := func(name, desc string, opts ...commandOption) commandOption {
 		return commandOption{Type: optSubcommand, Name: name, Description: desc, Options: opts}
 	}
 	page := commandOption{Type: optString, Name: "page", Description: "Page number (starts at 1)"}
-	return []commandDef{{
+	defs := []commandDef{{
 		Name:                     adminCommand,
 		Description:              "Manage pingcord GitHub ↔ Discord links",
 		DefaultMemberPermissions: permManageGuild,
@@ -82,16 +86,30 @@ func commands() []commandDef {
 			sub("unwatch", "Stop watches (repo * is the org-wide one)", userOpt(), repoOpt()),
 		},
 	}}
+	if ci {
+		defs[0].Options = append(defs[0].Options, commandOption{
+			Type: optSubcommandGroup, Name: ciGroup, Description: "Where CI runs: GitHub or Ubicloud",
+			Options: []commandOption{
+				sub("status", "Show where each repository's CI runs and the next automatic switch"),
+				sub("github", "Run CI on GitHub's own machines now"),
+				sub("ubicloud", "Run CI on Ubicloud now, until next month"),
+				sub("notify-list", "Show who is pinged about CI switches"),
+				sub("notify-add", "Ping someone about CI switches", userOpt()),
+				sub("notify-remove", "Stop pinging someone about CI switches", userOpt()),
+			},
+		})
+	}
+	return defs
 }
 
 // RegisterCommands bulk-overwrites the guild's slash commands with /admin.
-// It is idempotent and safe to call on every start. Errors never include the
+// ci adds the CI switch's commands. It is idempotent and safe to call on every start. Errors never include the
 // bot token.
-func RegisterCommands(ctx context.Context, client *http.Client, apiBase, appID, guildID, botToken string) error {
+func RegisterCommands(ctx context.Context, client *http.Client, apiBase, appID, guildID, botToken string, ci bool) error {
 	if client == nil {
 		client = &http.Client{Timeout: registerTimeout}
 	}
-	body, err := json.Marshal(commands())
+	body, err := json.Marshal(commands(ci))
 	if err != nil {
 		return fmt.Errorf("register commands: encode: %w", err)
 	}

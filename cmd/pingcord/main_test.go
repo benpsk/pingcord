@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -84,6 +85,7 @@ func TestRunServesUntilCancelled(t *testing.T) {
 		mu       sync.Mutex
 		ghPaths  []string
 		cmdCalls int
+		cmdBody  []byte
 	)
 	fakeAPI := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -98,6 +100,7 @@ func TestRunServesUntilCancelled(t *testing.T) {
 			fmt.Fprint(w, `[]`)
 		case strings.HasPrefix(r.URL.Path, "/discord/applications/"):
 			cmdCalls++
+			cmdBody, _ = io.ReadAll(r.Body)
 			fmt.Fprint(w, `[]`)
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -121,6 +124,7 @@ func TestRunServesUntilCancelled(t *testing.T) {
 		"DISCORD_BOT_TOKEN":     "bot",
 		"DISCORD_GUILD_ID":      "223456789012345678",
 		"ADMIN_DISCORD_IDS":     "323456789012345678",
+		"CI_SWITCH":             "true",
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -165,6 +169,9 @@ func TestRunServesUntilCancelled(t *testing.T) {
 	}
 	if cmdCalls != 1 {
 		t.Errorf("slash command registration calls = %d, want 1; logs:\n%s", cmdCalls, logs.String())
+	}
+	if !bytes.Contains(cmdBody, []byte(`"name":"notify-add"`)) || !strings.Contains(logs.String(), `"msg":"ci switch on"`) {
+		t.Errorf("the CI switch is configured but not on; logs:\n%s", logs.String())
 	}
 	if !strings.Contains(logs.String(), `"msg":"github event handled"`) {
 		t.Errorf("expected JSON log line for handled event; logs:\n%s", logs.String())

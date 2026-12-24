@@ -17,14 +17,14 @@ func TestParseWorkflowRun(t *testing.T) {
 	}{
 		{
 			fixture:     "workflow_run_failure",
-			wantCI:      &CIRun{Workflow: "ci", Branch: "feature/login", Conclusion: CIFailure},
+			wantCI:      &CIRun{Workflow: "ci", Branch: "feature/login", Conclusion: CIFailure, RunID: 555, Attempt: 1},
 			wantTitle:   "ci failed on feature/login",
 			wantWatch:   WatchActivity{Reason: "CI failed", CI: CIFailure},
 			wantTargets: []Target{{User: alice, Reason: ReasonCIFailed, Self: true}},
 		},
 		{
 			fixture:     "workflow_run_timed_out",
-			wantCI:      &CIRun{Workflow: "ci", Branch: "feature/login", Conclusion: CIFailure},
+			wantCI:      &CIRun{Workflow: "ci", Branch: "feature/login", Conclusion: CIFailure, RunID: 555, Attempt: 1},
 			wantTitle:   "ci failed on feature/login",
 			wantWatch:   WatchActivity{Reason: "CI failed", CI: CIFailure},
 			wantTargets: []Target{{User: alice, Reason: ReasonCIFailed, Self: true}},
@@ -32,7 +32,7 @@ func TestParseWorkflowRun(t *testing.T) {
 		{
 			// Someone else re-ran alice's run: both are pinged.
 			fixture:   "workflow_run_rerun_failure",
-			wantCI:    &CIRun{Workflow: "ci", Branch: "feature/login", Conclusion: CIFailure},
+			wantCI:    &CIRun{Workflow: "ci", Branch: "feature/login", Conclusion: CIFailure, RunID: 555, Attempt: 2},
 			wantTitle: "ci failed on feature/login",
 			wantWatch: WatchActivity{Reason: "CI failed", CI: CIFailure},
 			wantTargets: []Target{
@@ -43,7 +43,7 @@ func TestParseWorkflowRun(t *testing.T) {
 		{
 			// Success only reaches watchers who asked for it.
 			fixture:   "workflow_run_success",
-			wantCI:    &CIRun{Workflow: "ci", Branch: "feature/login", Conclusion: CISuccess},
+			wantCI:    &CIRun{Workflow: "ci", Branch: "feature/login", Conclusion: CISuccess, RunID: 555, Attempt: 1},
 			wantTitle: "ci passed on feature/login",
 			wantWatch: WatchActivity{Reason: "CI passed", CI: CISuccess},
 		},

@@ -48,6 +48,9 @@ func (h *Handler) Execute(ctx context.Context, caller, sub string, values map[st
 }
 
 func (h *Handler) execute(ctx context.Context, in *interaction, admin, sub string, opts []option) string {
+	if name, ok := strings.CutPrefix(sub, ciGroup+" "); ok {
+		return h.ciCommand(ctx, in, admin, name, opts)
+	}
 	page := 1
 	if raw := optionValue(opts, "page"); raw != "" {
 		n, err := strconv.Atoi(raw)

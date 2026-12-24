@@ -76,6 +76,8 @@ type CIRun struct {
 	Workflow   string // workflow name, e.g. "deploy-staging"
 	Branch     string // head branch
 	Conclusion string // CIFailure or CISuccess
+	RunID      int64
+	Attempt    int // 1, then one more for each re-run
 }
 
 // Event is a normalized GitHub webhook delivery.
@@ -187,6 +189,8 @@ type ghPayload struct {
 
 // ghWorkflowRun covers the fields pingcord reads from a workflow_run event.
 type ghWorkflowRun struct {
+	ID              int64   `json:"id"`
+	RunAttempt      int     `json:"run_attempt"`
 	Name            string  `json:"name"`
 	DisplayTitle    string  `json:"display_title"`
 	HTMLURL         string  `json:"html_url"`

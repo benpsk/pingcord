@@ -23,10 +23,12 @@ const (
 	minWebhookSecretLen  = 16
 	defaultGitHubAPIURL  = "https://api.github.com"
 	defaultDiscordAPIURL = "https://discord.com/api/v10"
+	defaultCIRunner      = "ubicloud-standard-2"
 )
 
 var (
 	snowflakeRe = regexp.MustCompile(`^[0-9]{17,20}$`)
+	runnerRe    = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
 	orgRe       = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$`)
 )
 
@@ -41,6 +43,13 @@ type Config struct {
 	AdminDiscordIDs []string
 	GitHub          GitHub
 	Discord         Discord
+	CISwitch        CISwitch
+}
+
+// CISwitch holds the optional CI switch's settings.
+type CISwitch struct {
+	Enabled bool
+	Runner  string // runs-on label used when GitHub's minutes run out
 }
 
 // GitHub holds GitHub-side settings.
@@ -119,6 +128,8 @@ func Load(getenv func(string) string) (Config, error) {
 	default:
 		l.fail("NOTIFICATION_PROVIDER", "must be discord or telegram")
 	}
+
+	cfg.CISwitch = l.ciSwitch(cfg.Provider)
 
 	if err := errors.Join(l.errs...); err != nil {
 		return Config{}, fmt.Errorf("invalid configuration:\n%w", err)
@@ -235,6 +246,17 @@ func (l *loader) logLevel(key string) slog.Level {
 		return slog.LevelInfo
 	}
 	return lvl
+}
+
+func (l *loader) ciSwitch(provider string) CISwitch {
+	c := CISwitch{Enabled: l.boolean("CI_SWITCH", false), Runner: l.optional("CI_SWITCH_RUNNER", defaultCIRunner)}
+	if c.Enabled && provider != "discord" {
+		l.fail("CI_SWITCH", "works only with NOTIFICATION_PROVIDER=discord")
+	}
+	if !runnerRe.MatchString(c.Runner) {
+		l.fail("CI_SWITCH_RUNNER", "must be one runner label, e.g. "+defaultCIRunner)
+	}
+	return c
 }
 
 func (l *loader) snowflakeList(key string) []string {

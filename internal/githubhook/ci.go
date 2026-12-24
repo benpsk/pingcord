@@ -39,7 +39,7 @@ func parseWorkflowRun(name string, p *ghPayload) Event {
 		title += " on " + run.HeadBranch
 	}
 
-	ev.CI = &CIRun{Workflow: run.Name, Branch: run.HeadBranch, Conclusion: conclusion}
+	ev.CI = &CIRun{Workflow: run.Name, Branch: run.HeadBranch, Conclusion: conclusion, RunID: run.ID, Attempt: run.RunAttempt}
 	ev.Subject = Subject{Kind: KindCIRun, Number: run.RunNumber, Title: title, URL: run.HTMLURL}
 	ev.URL = run.HTMLURL
 	ev.Excerpt = run.DisplayTitle
